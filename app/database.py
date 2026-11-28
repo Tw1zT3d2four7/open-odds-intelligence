@@ -56,6 +56,8 @@ class OddsDatabase:
                 CREATE INDEX IF NOT EXISTS idx_quotes_lookup
                     ON quotes(event_id, market_key, outcome_name, point, bookmaker_key);
                 CREATE INDEX IF NOT EXISTS idx_quotes_snapshot ON quotes(snapshot_id);
+                CREATE INDEX IF NOT EXISTS idx_quotes_event_commence_sport_snapshot
+                    ON quotes(event_id, commence_time, sport, snapshot_id DESC);
                 CREATE INDEX IF NOT EXISTS idx_quotes_snapshot_event_book_market
                     ON quotes(snapshot_id, event_id, bookmaker_key, market_key, outcome_name);
                 CREATE INDEX IF NOT EXISTS idx_quotes_snapshot_access_event_book
@@ -235,19 +237,23 @@ class OddsDatabase:
             # Older CLV rows stored the provider's display title instead of
             # the canonical sport key, which made sport-filtered reports miss them.
             # Recover the key from the immutable quote archive where possible.
+            # Legacy CLV repair runs at startup. Keep both correlated lookups
+            # index-backed; without this composite index a large quote archive
+            # can force a full quotes-table scan for every legacy CLV row.
             db.execute("""
                 UPDATE clv_entries
                 SET sport = (
                     SELECT q.sport
                     FROM quotes q
-                    JOIN snapshots s ON s.id=q.snapshot_id
                     WHERE q.event_id=clv_entries.event_id
                       AND q.commence_time=clv_entries.commence_time
                       AND q.sport <> ''
-                    ORDER BY s.id DESC
+                    ORDER BY q.snapshot_id DESC
                     LIMIT 1
                 )
-                WHERE sport NOT IN (SELECT DISTINCT sport FROM snapshots)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM snapshots s WHERE s.sport=clv_entries.sport
+                )
                   AND EXISTS (
                     SELECT 1 FROM quotes q
                     WHERE q.event_id=clv_entries.event_id
