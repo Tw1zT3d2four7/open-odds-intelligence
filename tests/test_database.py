@@ -1464,3 +1464,68 @@ def test_new_quote_snapshot_without_account_group_is_restricted(tmp_path):
     saved = restored[0]["bookmakers"][0]["markets"][0]["outcomes"][0]
     assert saved.get("source_access_class", "restricted") == "restricted"
     assert "source_account_group" not in saved
+
+def test_completed_odds_retention_removes_expired_quotes_but_keeps_future_and_unknown(tmp_path):
+    from datetime import datetime, timedelta, timezone
+
+    db = OddsDatabase(tmp_path / "odds-retention.sqlite3")
+    now = datetime.now(timezone.utc)
+    expired_time = (now - timedelta(hours=26)).isoformat()
+    future_time = (now + timedelta(hours=6)).isoformat()
+
+    def event(event_id, commence_time):
+        item = fixture()[0]
+        item["id"] = event_id
+        item["commence_time"] = commence_time
+        return item
+
+    mixed_snapshot = db.save_snapshot(
+        "basketball_nba",
+        [event("expired-event", expired_time), event("future-event", future_time)],
+        "test", (now - timedelta(hours=30)).isoformat(),
+    )
+    expired_snapshot = db.save_snapshot(
+        "basketball_nba", [event("expired-only-event", expired_time)],
+        "test", (now - timedelta(hours=29)).isoformat(),
+    )
+    db.save_snapshot(
+        "basketball_nba", [event("unknown-time-event", "")],
+        "test", (now - timedelta(hours=28)).isoformat(),
+    )
+
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO clv_entries(event_id,sport,matchup,commence_time,market_key,"
+            "outcome_name,point,point_key,bookmaker_key,bookmaker_title,entry_price,"
+            "entry_fair_probability,entry_ev_percent,entry_at,status) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("expired-event", "basketball_nba", "Away @ Home", expired_time,
+             "h2h", "Home", None, "", "book", "Book", -110, 0.5, 1.0,
+             (now - timedelta(days=2)).isoformat(), "insufficient_close_data"),
+        )
+
+    result = db.purge_completed_odds(retention_hours=24, batch_size=1)
+
+    with db.connect() as conn:
+        remaining = {
+            row["event_id"] for row in conn.execute(
+                "SELECT DISTINCT event_id FROM quotes"
+            ).fetchall()
+        }
+        snapshots = {
+            row["id"] for row in conn.execute("SELECT id FROM snapshots").fetchall()
+        }
+        clv_count = conn.execute(
+            "SELECT COUNT(*) FROM clv_entries WHERE event_id='expired-event'"
+        ).fetchone()[0]
+
+    assert result["deleted_quotes"] > 0
+    assert "expired-event" not in remaining
+    assert "expired-only-event" not in remaining
+    assert "future-event" in remaining
+    assert "unknown-time-event" in remaining
+    assert mixed_snapshot in snapshots
+    assert expired_snapshot not in snapshots
+    assert clv_count == 1
+
+
