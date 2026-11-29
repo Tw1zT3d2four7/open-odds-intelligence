@@ -120,6 +120,17 @@ footer{padding:18px;text-align:center;color:#6f829b;font-size:11px}
   const form = el("account-form"), msg = el("message"), button = el("submit");
   button.disabled = true;
   let challengeToken = "";
+  const requestedNext = new URLSearchParams(window.location.search).get("next") || "";
+  function loginDestination(fallback) {
+    if (!requestedNext.startsWith("/") || requestedNext.startsWith("//") || requestedNext.includes("\\\\")) return fallback;
+    try {
+      const destination = new URL(requestedNext, window.location.origin);
+      if (destination.origin !== window.location.origin) return fallback;
+      return destination.pathname + destination.search + destination.hash;
+    } catch (_) {
+      return fallback;
+    }
+  }
   el("form-title").textContent = view.title;
   el("badge").textContent = view.badge;
   el("submit").textContent = view.button;
@@ -191,7 +202,7 @@ footer{padding:18px;text-align:center;color:#6f829b;font-size:11px}
       let result;
       if (view.kind === "login") {
         result = await post("/auth/login", {email,password});
-        window.location.assign("/account");
+        window.location.assign(loginDestination("/account"));
         return;
       } else if (view.kind === "register") {
         result = await post("/auth/register", {email,password});
@@ -202,7 +213,7 @@ footer{padding:18px;text-align:center;color:#6f829b;font-size:11px}
         if (/^\d{6}$/.test(code)) payload.totp_code = code;
         else payload.recovery_code = code;
         await post("/admin/auth/login", payload);
-        window.location.assign("/admin");
+        window.location.assign(loginDestination("/admin"));
         return;
       } else if (view.kind === "forgot") {
         result = await post("/auth/password-reset/request", {email});
