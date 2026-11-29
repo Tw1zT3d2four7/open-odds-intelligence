@@ -199,3 +199,66 @@ def test_parameterized_admin_routes_are_classified_in_identity_mode_and_hidden_i
             assert response.status_code == 404
     finally:
         main.app.dependency_overrides.pop(get_identity_store, None)
+
+
+
+def test_expired_identity_session_redirects_browser_pages_to_role_specific_login(
+    client, monkeypatch, tmp_path
+):
+    from app.identity import IdentityStore
+    from app.dependencies import get_identity_store
+
+    monkeypatch.setattr(config, "AUTH_MODE", "identity")
+    store = IdentityStore(tmp_path / "expired-session-redirects.sqlite3")
+    main.app.dependency_overrides[get_identity_store] = lambda: store
+    navigation_headers = {
+        "accept": "text/html,application/xhtml+xml",
+        "sec-fetch-mode": "navigate",
+    }
+    try:
+        subscriber = client.get(
+            "/account?tab=billing",
+            headers=navigation_headers,
+            follow_redirects=False,
+        )
+        assert subscriber.status_code == 303
+        assert subscriber.headers["location"] == "/login?next=/account%3Ftab%3Dbilling"
+
+        administrator = client.get(
+            "/admin/workspace",
+            headers=navigation_headers,
+            follow_redirects=False,
+        )
+        assert administrator.status_code == 303
+        assert administrator.headers["location"] == "/admin/login?next=/admin/workspace"
+
+        direct_api_navigation = client.get(
+            "/api/odds",
+            headers=navigation_headers,
+            follow_redirects=False,
+        )
+        assert direct_api_navigation.status_code == 303
+        assert direct_api_navigation.headers["location"].startswith("/login?next=/api/odds")
+    finally:
+        main.app.dependency_overrides.pop(get_identity_store, None)
+
+
+def test_expired_identity_api_fetch_keeps_json_401_instead_of_redirecting(
+    client, monkeypatch, tmp_path
+):
+    from app.identity import IdentityStore
+    from app.dependencies import get_identity_store
+
+    monkeypatch.setattr(config, "AUTH_MODE", "identity")
+    store = IdentityStore(tmp_path / "expired-session-api.sqlite3")
+    main.app.dependency_overrides[get_identity_store] = lambda: store
+    try:
+        response = client.get(
+            "/api/odds",
+            headers={"accept": "application/json"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Authentication required."}
+    finally:
+        main.app.dependency_overrides.pop(get_identity_store, None)
