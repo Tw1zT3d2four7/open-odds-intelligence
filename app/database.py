@@ -1363,6 +1363,60 @@ class OddsDatabase:
             row = db.execute("SELECT COUNT(*) AS sent, MAX(sent_at) AS last_sent FROM sent_alerts").fetchone()
             return dict(row)
 
+    def purge_completed_odds(self, retention_hours=24, batch_size=100):
+        """Remove quote history for events whose scheduled start was more than
+        retention_hours ago. CLV is finalized first so its closing consensus is
+        persisted before the source quote archive is pruned.
+        """
+        retention_hours = max(1, min(int(retention_hours), 24 * 30))
+        batch_size = max(1, min(int(batch_size), 1000))
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=retention_hours)).isoformat()
+
+        # Resolve every pending CLV entry while its pregame quote history still
+        # exists. clv_report evaluates all pending entries before limiting output.
+        self.clv_report(limit=1)
+
+        with self.connect() as db:
+            snapshot_ids = [
+                int(row["id"])
+                for row in db.execute("SELECT id FROM snapshots ORDER BY id").fetchall()
+            ]
+
+        deleted_quotes = 0
+        deleted_snapshots = 0
+        processed_snapshots = 0
+        for offset in range(0, len(snapshot_ids), batch_size):
+            batch = snapshot_ids[offset:offset + batch_size]
+            placeholders = ",".join("?" for _ in batch)
+            with self.connect() as db:
+                for snapshot_id in batch:
+                    cur = db.execute(
+                        """DELETE FROM quotes
+                           WHERE snapshot_id=?
+                             AND commence_time <> ''
+                             AND datetime(commence_time) <= datetime(?)""",
+                        (snapshot_id, cutoff),
+                    )
+                    deleted_quotes += max(0, cur.rowcount)
+                cur = db.execute(
+                    f"""DELETE FROM snapshots
+                        WHERE id IN ({placeholders})
+                          AND NOT EXISTS (
+                              SELECT 1 FROM quotes WHERE quotes.snapshot_id=snapshots.id
+                          )""",
+                    batch,
+                )
+                deleted_snapshots += max(0, cur.rowcount)
+            processed_snapshots += len(batch)
+
+        return {
+            "cutoff": cutoff,
+            "retention_hours": retention_hours,
+            "processed_snapshots": processed_snapshots,
+            "deleted_quotes": deleted_quotes,
+            "deleted_snapshots": deleted_snapshots,
+        }
+
     def snapshot_status(self):
         with self.connect() as db:
             row = db.execute("""SELECT COUNT(*) snapshots,COALESCE(SUM(event_count),0) events,
