@@ -125,7 +125,7 @@ RUNDOWN_UTC_OFFSET_MINUTES = int(os.getenv("RUNDOWN_UTC_OFFSET_MINUTES", "0"))
 DATABASE_PATH = os.getenv("DATABASE_PATH", "./data/odds_history.sqlite3")
 # Remove completed-event quote history after its useful closing-line window.
 ODDS_RETENTION_HOURS = max(1, min(720, int(os.getenv("ODDS_RETENTION_HOURS", "24"))))
-ODDS_RETENTION_BATCH_SIZE = max(1, min(1000, int(os.getenv("ODDS_RETENTION_BATCH_SIZE", "100"))))
+ODDS_RETENTION_BATCH_SIZE = max(1, min(1000, int(os.getenv("ODDS_RETENTION_BATCH_SIZE", "10"))))
 # Identity data is stored separately from the immutable odds-history database.
 ACCOUNTS_DATABASE_PATH = os.getenv("ACCOUNTS_DATABASE_PATH", "./data/accounts.sqlite3")
 SESSION_IDLE_TIMEOUT_SECONDS = max(60, int(os.getenv("SESSION_IDLE_TIMEOUT_SECONDS", "3600")))
