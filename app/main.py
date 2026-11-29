@@ -4,6 +4,7 @@ import binascii
 import logging
 import asyncio
 import secrets
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -259,6 +260,31 @@ def brand_page():
     return HTMLResponse(content=BRAND_PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "public, max-age=3600"})
 
 
+def _is_browser_navigation(request: Request) -> bool:
+    """Only turn expired-session responses into redirects for top-level HTML navigation."""
+    if request.method.upper() not in {"GET", "HEAD"}:
+        return False
+    accept = request.headers.get("accept", "").lower()
+    if "text/html" not in accept:
+        return False
+    fetch_mode = request.headers.get("sec-fetch-mode", "").lower()
+    return not fetch_mode or fetch_mode == "navigate"
+
+
+def _redirect_expired_browser_session(request: Request, response: Response, access_class: str):
+    """Keep API clients on JSON 401s while returning browser users to the right login."""
+    if response.status_code != 401 or not _is_browser_navigation(request):
+        return response
+    login_path = "/admin/login" if access_class == "administrator_only" else "/login"
+    destination = request.url.path
+    if request.url.query:
+        destination += "?" + request.url.query
+    return RedirectResponse(
+        url=f"{login_path}?next={quote(destination, safe='/')}",
+        status_code=303,
+    )
+
+
 @app.middleware("http")
 async def optional_basic_auth(request: Request, call_next):
     """Enforce the selected legacy Basic Auth or staged identity boundary.
@@ -286,8 +312,12 @@ async def optional_basic_auth(request: Request, call_next):
         # Identity pages/endpoints are admitted by their separate policy. Existing
         # product endpoints are admitted only because each APIRoute has explicit
         # session/entitlement dependencies assembled from ROUTE_ACCESS_POLICY.
-        if classify_route(request.method, policy_path, IDENTITY_ROUTE_ACCESS_POLICY) is not None:
-            return await call_next(request)
+        identity_access = classify_route(
+            request.method, policy_path, IDENTITY_ROUTE_ACCESS_POLICY
+        )
+        if identity_access is not None:
+            response = await call_next(request)
+            return _redirect_expired_browser_session(request, response, identity_access)
         product_access = classify_route(
             request.method, policy_path, ROUTE_ACCESS_POLICY
         )
@@ -303,16 +333,22 @@ async def optional_basic_auth(request: Request, call_next):
                 try:
                     resolve_session(request, get_identity_store(request), "administrator")
                 except HTTPException as exc:
-                    return JSONResponse(
+                    denied = JSONResponse(
                         status_code=exc.status_code,
                         content={"detail": exc.detail},
+                    )
+                    return _redirect_expired_browser_session(
+                        request, denied, "administrator_only"
                     )
                 except Exception:
                     return JSONResponse(
                         status_code=503,
                         content={"detail": "Authentication services are temporarily unavailable."},
                     )
-            return await call_next(request)
+            response = await call_next(request)
+            return _redirect_expired_browser_session(
+                request, response, product_access
+            )
         return JSONResponse(
             status_code=503,
             content={"detail": "This route has no enabled identity-mode access policy."},
