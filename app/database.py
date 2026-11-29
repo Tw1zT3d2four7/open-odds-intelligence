@@ -268,31 +268,35 @@ class OddsDatabase:
             if db.execute(
                 "SELECT 1 FROM app_state WHERE state_key=?", (clv_sport_migration,)
             ).fetchone() is None:
-                db.execute("""
-                UPDATE clv_entries
-                SET sport = (
-                    SELECT q.sport
-                    FROM quotes q
-                    WHERE q.event_id=clv_entries.event_id
-                      AND q.commence_time=clv_entries.commence_time
-                      AND q.sport <> ''
-                    ORDER BY q.snapshot_id DESC
-                    LIMIT 1
-                )
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM snapshots s WHERE s.sport=clv_entries.sport
-                )
-                  AND EXISTS (
-                    SELECT 1 FROM quotes q
-                    WHERE q.event_id=clv_entries.event_id
-                      AND q.commence_time=clv_entries.commence_time
-                      AND q.sport <> ''
-                  )
-                """)
-                db.execute(
-                    "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
-                    (clv_sport_migration,),
-                )
+                # Do not mark an empty database as migrated: CLV rows may be
+                # recorded after the first launch (including during tests or
+                # a fresh install), and must be repaired on the next launch.
+                if db.execute("SELECT 1 FROM clv_entries LIMIT 1").fetchone():
+                    db.execute("""
+                    UPDATE clv_entries
+                    SET sport = (
+                        SELECT q.sport
+                        FROM quotes q
+                        WHERE q.event_id=clv_entries.event_id
+                          AND q.commence_time=clv_entries.commence_time
+                          AND q.sport <> ''
+                        ORDER BY q.snapshot_id DESC
+                        LIMIT 1
+                    )
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM snapshots s WHERE s.sport=clv_entries.sport
+                    )
+                      AND EXISTS (
+                        SELECT 1 FROM quotes q
+                        WHERE q.event_id=clv_entries.event_id
+                          AND q.commence_time=clv_entries.commence_time
+                          AND q.sport <> ''
+                      )
+                    """)
+                    db.execute(
+                        "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                        (clv_sport_migration,),
+                    )
 
 
 
