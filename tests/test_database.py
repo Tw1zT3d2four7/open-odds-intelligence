@@ -1489,6 +1489,14 @@ def test_completed_odds_retention_removes_expired_quotes_but_keeps_future_and_un
         "test", (now - timedelta(hours=29)).isoformat(),
     )
     db.save_snapshot(
+        "basketball_nba", [event("rescheduled-event", expired_time)],
+        "test", (now - timedelta(hours=27)).isoformat(),
+    )
+    db.save_snapshot(
+        "basketball_nba", [event("rescheduled-event", future_time)],
+        "test", (now - timedelta(hours=1)).isoformat(),
+    )
+    db.save_snapshot(
         "basketball_nba", [event("unknown-time-event", "")],
         "test", (now - timedelta(hours=28)).isoformat(),
     )
@@ -1523,6 +1531,7 @@ def test_completed_odds_retention_removes_expired_quotes_but_keeps_future_and_un
     assert "expired-event" not in remaining
     assert "expired-only-event" not in remaining
     assert "future-event" in remaining
+    assert "rescheduled-event" in remaining
     assert "unknown-time-event" in remaining
     assert mixed_snapshot in snapshots
     assert expired_snapshot not in snapshots
