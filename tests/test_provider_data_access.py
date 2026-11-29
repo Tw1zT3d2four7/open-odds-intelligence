@@ -270,3 +270,97 @@ def test_internal_clv_event_view_preserves_same_tier_account_groups(tmp_path):
         row["source_account_group"]
         for row in clv_view[0]["bookmakers"][0]["markets"][0]["outcomes"]
     } == {"free-a", "free-b"}
+
+
+
+def test_visible_snapshot_counts_only_count_latest_quotes_in_requested_access_tier(tmp_path):
+    db = OddsDatabase(tmp_path / "visible-counts.sqlite3")
+    db.save_snapshot("basketball_nba", [
+        _event("free-feed", "free", "free-event"),
+        _event("paid-feed", "premium", "paid-event"),
+    ], provider="combined")
+
+    free = db.visible_snapshot_counts(access_classes=("free",))
+    paid = db.visible_snapshot_counts(access_classes=("free", "premium"))
+    unrestricted = db.visible_snapshot_counts()
+
+    assert free == {
+        "events": 1, "bookmakers": 1, "sports": {"basketball_nba": 1},
+    }
+    assert paid == {
+        "events": 2, "bookmakers": 1, "sports": {"basketball_nba": 2},
+    }
+    assert unrestricted == paid
+
+
+def test_market_analysis_cache_reuses_results_until_snapshot_invalidation(tmp_path):
+    service = OddsService(OddsDatabase(tmp_path / "market-cache.sqlite3"))
+    calls = []
+
+    def build():
+        calls.append("built")
+        return {"opportunities": [{"event_id": "cached"}], "arbitrage": []}
+
+    first = service.cached_market_analysis(("ev", "basketball_nba", 1.0, 2), build)
+    second = service.cached_market_analysis(("ev", "basketball_nba", 1.0, 2), build)
+
+    assert first is second
+    assert len(calls) == 1
+
+    service._invalidate_events_cache()
+    third = service.cached_market_analysis(("ev", "basketball_nba", 1.0, 2), build)
+
+    assert third is not first
+    assert len(calls) == 2
+
+
+def test_latest_events_filters_access_classes_in_sqlite(tmp_path):
+    db = OddsDatabase(tmp_path / "odds.sqlite3")
+    db.save_snapshot("basketball_nba", [
+        _event("free-feed", "free", "event-free"),
+        _event("paid-feed", "premium", "event-premium"),
+    ])
+
+    free = db.latest_events("basketball_nba", access_classes=("free",))
+    paid = db.latest_events("basketball_nba", access_classes=("premium",))
+    all_quotes = db.latest_events("basketball_nba")
+
+    assert [event["id"] for event in free] == ["event-free"]
+    assert [event["id"] for event in paid] == ["event-premium"]
+    assert {event["id"] for event in all_quotes} == {"event-free", "event-premium"}
+
+def test_market_analysis_cache_collapses_concurrent_cold_misses(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+
+    service = OddsService(OddsDatabase(tmp_path / "market-single-flight.sqlite3"))
+    calls = []
+
+    def build():
+        calls.append("built")
+        time.sleep(0.05)
+        return {"opportunities": [], "arbitrage": []}
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(
+            lambda _: service.cached_market_analysis(("same-cold-key",), build),
+            range(8),
+        ))
+
+    assert len(calls) == 1
+    assert all(result is results[0] for result in results)
+
+
+def test_visible_snapshot_counts_do_not_merge_same_event_id_across_sports(tmp_path):
+    db = OddsDatabase(tmp_path / "cross-sport-event-counts.sqlite3")
+    db.save_snapshot("basketball_nba", [_event(event_id="shared-event-id")])
+    db.save_snapshot("americanfootball_nfl", [_event(event_id="shared-event-id")])
+
+    counts = db.visible_snapshot_counts()
+
+    assert counts["events"] == 2
+    assert counts["bookmakers"] == 1
+    assert counts["sports"] == {
+        "basketball_nba": 1,
+        "americanfootball_nfl": 1,
+    }

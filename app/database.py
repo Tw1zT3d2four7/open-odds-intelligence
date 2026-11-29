@@ -56,8 +56,12 @@ class OddsDatabase:
                 CREATE INDEX IF NOT EXISTS idx_quotes_lookup
                     ON quotes(event_id, market_key, outcome_name, point, bookmaker_key);
                 CREATE INDEX IF NOT EXISTS idx_quotes_snapshot ON quotes(snapshot_id);
+                CREATE INDEX IF NOT EXISTS idx_quotes_event_commence_sport_snapshot
+                    ON quotes(event_id, commence_time, sport, snapshot_id DESC);
                 CREATE INDEX IF NOT EXISTS idx_quotes_snapshot_event_book_market
                     ON quotes(snapshot_id, event_id, bookmaker_key, market_key, outcome_name);
+                CREATE INDEX IF NOT EXISTS idx_quotes_snapshot_access_event_book
+                    ON quotes(snapshot_id, source_access_class, event_id, bookmaker_key);
                 CREATE TABLE IF NOT EXISTS sent_alerts (
                     fingerprint TEXT PRIMARY KEY, sent_at TEXT NOT NULL,
                     alert_type TEXT NOT NULL, summary TEXT NOT NULL,
@@ -128,12 +132,23 @@ class OddsDatabase:
                 db.execute("ALTER TABLE clv_entries ADD COLUMN source_account_group TEXT NOT NULL DEFAULT ''")
             if "source_access_class" not in clv_columns:
                 db.execute("ALTER TABLE clv_entries ADD COLUMN source_access_class TEXT NOT NULL DEFAULT 'restricted'")
-            if legacy_clv_account_provenance_missing:
-                db.execute("UPDATE clv_entries SET source_access_class='restricted'")
-            db.execute(
-                "UPDATE clv_entries SET source_access_class='restricted' "
-                "WHERE source_provider='' OR source_account_group=''"
-            )
+            # Legacy CLV access repair is a one-time migration. Running these
+            # updates on every launch needlessly scans and rewrites large tables.
+            clv_access_migration = "migration:clv_access_class_backfill_v1"
+            if db.execute(
+                "SELECT 1 FROM app_state WHERE state_key=?", (clv_access_migration,)
+            ).fetchone() is None:
+                if legacy_clv_account_provenance_missing:
+                    db.execute("UPDATE clv_entries SET source_access_class='restricted'")
+                db.execute(
+                    "UPDATE clv_entries SET source_access_class='restricted' "
+                    "WHERE (source_provider='' OR source_account_group='') "
+                    "AND source_access_class <> 'restricted'"
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                    (clv_access_migration,),
+                )
             # Rebuild legacy CLV identity so free and premium observations of
             # the same selection can coexist without overwriting one another.
             clv_unique_indexes = db.execute("PRAGMA index_list(clv_entries)").fetchall()
@@ -218,41 +233,70 @@ class OddsDatabase:
                 db.execute("ALTER TABLE quotes ADD COLUMN size_source_account_group TEXT NOT NULL DEFAULT ''")
             if "size_source_access_class" not in quote_columns:
                 db.execute("ALTER TABLE quotes ADD COLUMN size_source_access_class TEXT NOT NULL DEFAULT 'restricted'")
-            if legacy_quote_account_group_missing:
-                db.execute("UPDATE quotes SET source_access_class='restricted'")
-            if legacy_size_account_group_missing:
-                db.execute("UPDATE quotes SET size_source_access_class='restricted'")
-            db.execute(
-                "UPDATE quotes SET source_access_class='restricted' "
-                "WHERE source_provider='' OR source_account_group=''"
-            )
-            db.execute(
-                "UPDATE quotes SET size_source_access_class='restricted' "
-                "WHERE size_source_provider='' OR size_source_account_group=''"
-            )
+            # Quote access-class repair touches the entire historical archive.
+            # Persist completion in app_state so a 10+ GB quotes table is not
+            # scanned and rewritten on every container restart.
+            quote_access_migration = "migration:quote_access_class_backfill_v1"
+            if db.execute(
+                "SELECT 1 FROM app_state WHERE state_key=?", (quote_access_migration,)
+            ).fetchone() is None:
+                if legacy_quote_account_group_missing:
+                    db.execute("UPDATE quotes SET source_access_class='restricted'")
+                if legacy_size_account_group_missing:
+                    db.execute("UPDATE quotes SET size_source_access_class='restricted'")
+                db.execute(
+                    "UPDATE quotes SET source_access_class='restricted' "
+                    "WHERE (source_provider='' OR source_account_group='') "
+                    "AND source_access_class <> 'restricted'"
+                )
+                db.execute(
+                    "UPDATE quotes SET size_source_access_class='restricted' "
+                    "WHERE (size_source_provider='' OR size_source_account_group='') "
+                    "AND size_source_access_class <> 'restricted'"
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                    (quote_access_migration,),
+                )
             # Older CLV rows stored the provider's display title instead of
             # the canonical sport key, which made sport-filtered reports miss them.
             # Recover the key from the immutable quote archive where possible.
-            db.execute("""
-                UPDATE clv_entries
-                SET sport = (
-                    SELECT q.sport
-                    FROM quotes q
-                    JOIN snapshots s ON s.id=q.snapshot_id
-                    WHERE q.event_id=clv_entries.event_id
-                      AND q.commence_time=clv_entries.commence_time
-                      AND q.sport <> ''
-                    ORDER BY s.id DESC
-                    LIMIT 1
-                )
-                WHERE sport NOT IN (SELECT DISTINCT sport FROM snapshots)
-                  AND EXISTS (
-                    SELECT 1 FROM quotes q
-                    WHERE q.event_id=clv_entries.event_id
-                      AND q.commence_time=clv_entries.commence_time
-                      AND q.sport <> ''
-                  )
-            """)
+            # Legacy CLV repair runs at startup. Keep both correlated lookups
+            # index-backed; without this composite index a large quote archive
+            # can force a full quotes-table scan for every legacy CLV row.
+            clv_sport_migration = "migration:clv_sport_key_backfill_v1"
+            if db.execute(
+                "SELECT 1 FROM app_state WHERE state_key=?", (clv_sport_migration,)
+            ).fetchone() is None:
+                # Do not mark an empty database as migrated: CLV rows may be
+                # recorded after the first launch (including during tests or
+                # a fresh install), and must be repaired on the next launch.
+                if db.execute("SELECT 1 FROM clv_entries LIMIT 1").fetchone():
+                    db.execute("""
+                    UPDATE clv_entries
+                    SET sport = (
+                        SELECT q.sport
+                        FROM quotes q
+                        WHERE q.event_id=clv_entries.event_id
+                          AND q.commence_time=clv_entries.commence_time
+                          AND q.sport <> ''
+                        ORDER BY q.snapshot_id DESC
+                        LIMIT 1
+                    )
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM snapshots s WHERE s.sport=clv_entries.sport
+                    )
+                      AND EXISTS (
+                        SELECT 1 FROM quotes q
+                        WHERE q.event_id=clv_entries.event_id
+                          AND q.commence_time=clv_entries.commence_time
+                          AND q.sport <> ''
+                      )
+                    """)
+                    db.execute(
+                        "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                        (clv_sport_migration,),
+                    )
 
 
 
@@ -634,13 +678,18 @@ class OddsDatabase:
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
         return snapshot_id
 
-    def latest_events(self, sport=None, limit=None, offset=0):
-        """Load the latest stored event snapshots with linear-time grouping.
+    def latest_events(self, sport=None, limit=None, offset=0, access_classes=None):
+        """Load latest stored events, optionally filtering quote access in SQLite.
 
         Keep lookup maps while assembling each event. Rebuilding bookmaker and
         market dictionaries for every quote made this hot public read quadratic
         for large multi-book snapshots.
         """
+        classes = None if access_classes is None else tuple(dict.fromkeys(str(value) for value in access_classes))
+        if classes == ():
+            return []
+        access_sql = (" AND source_access_class IN (" + ",".join("?" for _ in classes) + ")") if classes is not None else ""
+        access_args = list(classes or ())
         with self.connect() as db:
             if sport:
                 snapshots = db.execute(
@@ -657,10 +706,11 @@ class OddsDatabase:
                        FROM quotes q
                        JOIN (SELECT MAX(id) id FROM snapshots GROUP BY sport) latest
                          ON latest.id=q.snapshot_id
+                       WHERE 1=1""" + access_sql + """
                        GROUP BY q.snapshot_id,q.event_id
                        ORDER BY MIN(q.commence_time),q.event_id
                        LIMIT ? OFFSET ?""",
-                    (max(1, min(int(limit), 100)), max(0, int(offset))),
+                    [*access_args, max(1, min(int(limit), 100)), max(0, int(offset))],
                 ).fetchall()
                 for item in selected:
                     page_ids_by_snapshot.setdefault(item["snapshot_id"], []).append(item["event_id"])
@@ -671,11 +721,11 @@ class OddsDatabase:
                 if limit is not None:
                     if sport:
                         page_clause = """ AND event_id IN (
-                            SELECT event_id FROM quotes WHERE snapshot_id=?
+                            SELECT event_id FROM quotes WHERE snapshot_id=?""" + access_sql + """
                             GROUP BY event_id ORDER BY MIN(commence_time),event_id
                             LIMIT ? OFFSET ?
                         )"""
-                        page_args.extend([snap["id"], max(1, min(int(limit), 100)), max(0, int(offset))])
+                        page_args.extend([snap["id"], *access_args, max(1, min(int(limit), 100)), max(0, int(offset))])
                     else:
                         selected_ids = page_ids_by_snapshot.get(snap["id"], [])
                         if not selected_ids:
@@ -688,9 +738,9 @@ class OddsDatabase:
                               source_updated_at,source_provider,source_account_group,
                               source_access_class,is_main,size_json,size_source_provider,
                               size_source_account_group,size_source_access_class,point
-                       FROM quotes WHERE snapshot_id=?""" + page_clause + """
+                       FROM quotes WHERE snapshot_id=?""" + page_clause + access_sql + """
                        ORDER BY commence_time,event_id,bookmaker_key,market_key,outcome_name""",
-                    page_args,
+                    [*page_args, *access_args],
                 ).fetchall()
                 grouped = {}
                 bookmaker_maps = {}
@@ -1313,6 +1363,65 @@ class OddsDatabase:
             row = db.execute("SELECT COUNT(*) AS sent, MAX(sent_at) AS last_sent FROM sent_alerts").fetchone()
             return dict(row)
 
+    def purge_completed_odds(self, retention_hours=24, batch_size=100):
+        """Prune expired quote history in bounded snapshot batches.
+
+        Retention deliberately does not invoke CLV reporting: CLV calculation
+        can scan a large quote archive and write to the same SQLite database.
+        Cleanup must remain independent of reporting so it can run reliably
+        even when CLV has a large pending backlog.
+        """
+        retention_hours = max(1, min(int(retention_hours), 24 * 30))
+        batch_size = max(1, min(int(batch_size), 1000))
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=retention_hours)).isoformat()
+
+        with self.connect() as db:
+            snapshot_ids = [
+                int(row["id"])
+                for row in db.execute("SELECT id FROM snapshots ORDER BY id").fetchall()
+            ]
+
+        deleted_quotes = 0
+        deleted_snapshots = 0
+        processed_snapshots = 0
+        for offset in range(0, len(snapshot_ids), batch_size):
+            batch = snapshot_ids[offset:offset + batch_size]
+            placeholders = ",".join("?" for _ in batch)
+            with self.connect() as db:
+                for snapshot_id in batch:
+                    cur = db.execute(
+                        """DELETE FROM quotes
+                           WHERE snapshot_id=?
+                             AND commence_time <> ''
+                             AND datetime(commence_time) <= datetime(?)
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM quotes AS newer
+                                 WHERE newer.event_id=quotes.event_id
+                                   AND newer.commence_time <> ''
+                                   AND datetime(newer.commence_time) > datetime(?)
+                             )""",
+                        (snapshot_id, cutoff, cutoff),
+                    )
+                    deleted_quotes += max(0, cur.rowcount)
+                cur = db.execute(
+                    f"""DELETE FROM snapshots
+                        WHERE id IN ({placeholders})
+                          AND NOT EXISTS (
+                              SELECT 1 FROM quotes WHERE quotes.snapshot_id=snapshots.id
+                          )""",
+                    batch,
+                )
+                deleted_snapshots += max(0, cur.rowcount)
+            processed_snapshots += len(batch)
+
+        return {
+            "cutoff": cutoff,
+            "retention_hours": retention_hours,
+            "processed_snapshots": processed_snapshots,
+            "deleted_quotes": deleted_quotes,
+            "deleted_snapshots": deleted_snapshots,
+        }
+
     def snapshot_status(self):
         with self.connect() as db:
             row = db.execute("""SELECT COUNT(*) snapshots,COALESCE(SUM(event_count),0) events,
@@ -1333,3 +1442,36 @@ class OddsDatabase:
                      ON latest.id=q.snapshot_id"""
             ).fetchone()[0]
             return result
+
+    def visible_snapshot_counts(self, access_classes=None):
+        """Count latest-snapshot events/books in SQL without rebuilding quote objects."""
+        where = ""
+        args = []
+        if access_classes is not None:
+            classes = tuple(dict.fromkeys(str(value) for value in access_classes))
+            if not classes:
+                return {"events": 0, "bookmakers": 0, "sports": {}}
+            where = " WHERE q.source_access_class IN (" + ",".join("?" for _ in classes) + ")"
+            args.extend(classes)
+        with self.connect() as db:
+            totals = db.execute(
+                "WITH latest AS (SELECT sport,MAX(id) AS snapshot_id FROM snapshots GROUP BY sport), "
+                "visible_quotes AS (SELECT q.sport,q.event_id,q.bookmaker_key FROM quotes q "
+                "JOIN latest l ON l.snapshot_id=q.snapshot_id" + where + ") "
+                "SELECT (SELECT COUNT(*) FROM "
+                "(SELECT DISTINCT sport,event_id FROM visible_quotes)) AS events, "
+                "COUNT(DISTINCT bookmaker_key) AS bookmakers FROM visible_quotes",
+                args,
+            ).fetchone()
+            sports = db.execute(
+                "WITH latest AS (SELECT sport,MAX(id) AS snapshot_id FROM snapshots GROUP BY sport) "
+                "SELECT q.sport,COUNT(DISTINCT q.event_id) AS event_count "
+                "FROM quotes q JOIN latest l ON l.snapshot_id=q.snapshot_id" + where +
+                " GROUP BY q.sport",
+                args,
+            ).fetchall()
+        return {
+            "events": int(totals["events"] or 0),
+            "bookmakers": int(totals["bookmakers"] or 0),
+            "sports": {row["sport"]: int(row["event_count"] or 0) for row in sports},
+        }

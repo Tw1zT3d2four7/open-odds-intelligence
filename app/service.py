@@ -102,7 +102,15 @@ class OddsService:
         # Share one assembled snapshot across concurrent dashboard endpoints.
         self._events_cache_lock = threading.Lock()
         self._events_cache = {}
-        self._events_cache_ttl_seconds = 3.0
+        # Snapshots change only after a provider refresh. Keep assembled reads
+        # warm between refreshes and invalidate immediately after a new write.
+        self._events_cache_ttl_seconds = 15.0
+        self._market_analysis_cache_lock = threading.Lock()
+        # Collapse simultaneous cold-cache requests into one market-analysis build.
+        self._market_analysis_build_lock = threading.Lock()
+        self._market_analysis_cache = {}
+        self._market_analysis_cache_ttl_seconds = 15.0
+        self._snapshot_generation = 0
         self._cache = {}
         self._last_error = None
         self._updated_at = None
@@ -1357,6 +1365,35 @@ class OddsService:
     def _invalidate_events_cache(self):
         with self._events_cache_lock:
             self._events_cache.clear()
+        with self._market_analysis_cache_lock:
+            self._snapshot_generation += 1
+            self._market_analysis_cache.clear()
+
+    def cached_market_analysis(self, cache_key, builder):
+        """Reuse expensive market calculations and collapse concurrent cold misses."""
+        with self._market_analysis_cache_lock:
+            generation = self._snapshot_generation
+            key = (generation, *tuple(cache_key))
+            cached = self._market_analysis_cache.get(key)
+            if cached and time.monotonic() - cached[0] < self._market_analysis_cache_ttl_seconds:
+                return cached[1]
+
+        # Several dashboard endpoints can request the same analysis together on
+        # first load. Without single-flight coordination, every request repeats
+        # the full calculation and competes for CPU. Recheck after acquiring the
+        # build lock so only the first request performs the work.
+        with self._market_analysis_build_lock:
+            with self._market_analysis_cache_lock:
+                generation = self._snapshot_generation
+                key = (generation, *tuple(cache_key))
+                cached = self._market_analysis_cache.get(key)
+                if cached and time.monotonic() - cached[0] < self._market_analysis_cache_ttl_seconds:
+                    return cached[1]
+            result = builder()
+            with self._market_analysis_cache_lock:
+                if generation == self._snapshot_generation:
+                    self._market_analysis_cache[key] = (time.monotonic(), result)
+            return result
 
     def events(self, sport=None, limit=None, offset=0, include_premium=None, preserve_account_groups=False):
         """Return a short-lived shared snapshot for concurrent dashboard reads."""
@@ -1371,10 +1408,16 @@ class OddsService:
             cached = self._events_cache.get(cache_key)
             if cached and now - cached[0] < self._events_cache_ttl_seconds:
                 return cached[1]
+            access_classes = (
+                ("free",) if include_premium is False
+                else ("free", "premium") if include_premium is True
+                else None
+            )
             stored = self.db.latest_events(
                 sport,
                 limit=None if include_premium is not None else limit,
                 offset=0 if include_premium is not None else offset,
+                access_classes=access_classes,
             )
             if stored:
                 result = stored

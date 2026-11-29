@@ -123,6 +123,9 @@ ODDS_FORMAT = os.getenv("ODDS_FORMAT", "american")
 RUNDOWN_REFRESH_INTERVAL_SECONDS = max(300, int(os.getenv("RUNDOWN_REFRESH_INTERVAL_SECONDS", "14400")))
 RUNDOWN_UTC_OFFSET_MINUTES = int(os.getenv("RUNDOWN_UTC_OFFSET_MINUTES", "0"))
 DATABASE_PATH = os.getenv("DATABASE_PATH", "./data/odds_history.sqlite3")
+# Remove completed-event quote history after its useful closing-line window.
+ODDS_RETENTION_HOURS = max(1, min(720, int(os.getenv("ODDS_RETENTION_HOURS", "24"))))
+ODDS_RETENTION_BATCH_SIZE = max(1, min(1000, int(os.getenv("ODDS_RETENTION_BATCH_SIZE", "10"))))
 # Identity data is stored separately from the immutable odds-history database.
 ACCOUNTS_DATABASE_PATH = os.getenv("ACCOUNTS_DATABASE_PATH", "./data/accounts.sqlite3")
 SESSION_IDLE_TIMEOUT_SECONDS = max(60, int(os.getenv("SESSION_IDLE_TIMEOUT_SECONDS", "3600")))
@@ -241,9 +244,11 @@ MFA_ENCRYPTION_KEY = os.getenv("MFA_ENCRYPTION_KEY", "")
 RATE_LIMIT_HASH_KEY = os.getenv("RATE_LIMIT_HASH_KEY", "")
 
 # Transactional email provider settings. API keys are case-sensitive; preserve exactly.
-EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "resend").strip().lower()
+EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "disabled").strip().lower()
 if EMAIL_PROVIDER not in {"resend", "disabled"}:
     raise ValueError("EMAIL_PROVIDER must be either 'resend' or 'disabled'.")
+# Delivery is opt-in; self-hosted installs do not run verification/recovery email workers.
+EMAIL_DELIVERY_WORKER_ENABLED = os.getenv("EMAIL_DELIVERY_WORKER_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_FROM = os.getenv("EMAIL_FROM", "")
 # Dedicated Fernet key for encrypted retry payloads; never reuse the MFA key.
