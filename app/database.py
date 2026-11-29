@@ -1394,8 +1394,14 @@ class OddsDatabase:
                         """DELETE FROM quotes
                            WHERE snapshot_id=?
                              AND commence_time <> ''
-                             AND datetime(commence_time) <= datetime(?)""",
-                        (snapshot_id, cutoff),
+                             AND datetime(commence_time) <= datetime(?)
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM quotes AS newer
+                                 WHERE newer.event_id=quotes.event_id
+                                   AND newer.commence_time <> ''
+                                   AND datetime(newer.commence_time) > datetime(?)
+                             )""",
+                        (snapshot_id, cutoff, cutoff),
                     )
                     deleted_quotes += max(0, cur.rowcount)
                 cur = db.execute(
