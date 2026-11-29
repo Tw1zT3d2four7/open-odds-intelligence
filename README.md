@@ -92,6 +92,12 @@ The CLV tracker stores the first positive-EV observation for each exact event, m
 
 See [docs/TESTING_PLAN.md](docs/TESTING_PLAN.md) for the test stages, spot-check method, alert-delivery checks and pass criteria. This is an observational, paper-only validation phase; EV and arbitrage estimates are not guarantees.
 
+## Odds-history retention
+
+The application automatically removes quote snapshots for events whose scheduled start was more than 24 hours ago. This gives the CLV tracker time to persist closing-line results before the source odds are removed. Quotes for an event are retained if a newer stored observation shows that its commencement time has moved into the future (for example, a postponed game). CLV entries, alerts, and simulation settlement/training records are retained. Cleanup runs in the background in small snapshot batches and does not block application startup.
+
+Set `ODDS_RETENTION_HOURS` to change the grace period (default `24`) and `ODDS_RETENTION_BATCH_SIZE` to tune the number of snapshots processed per transaction (default `10`). Unknown or invalid commencement times are retained rather than guessed. SQLite reuses freed pages internally; the database file is not automatically compacted during routine cleanup.
+
 ## Quick start
 
 ```bash
