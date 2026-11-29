@@ -95,6 +95,26 @@ async def _limits_refresh_loop():
 
 
 
+async def _odds_retention_loop():
+    """Prune completed-game odds without blocking application startup or the ASGI loop."""
+    while True:
+        try:
+            result = await asyncio.to_thread(
+                service.db.purge_completed_odds,
+                retention_hours=config.ODDS_RETENTION_HOURS,
+                batch_size=config.ODDS_RETENTION_BATCH_SIZE,
+            )
+            logger.info(
+                "Odds retention completed: deleted %s quote rows and %s empty snapshots "
+                "across %s snapshots (cutoff %s)",
+                result["deleted_quotes"], result["deleted_snapshots"],
+                result["processed_snapshots"], result["cutoff"],
+            )
+        except Exception:
+            logger.exception("Scheduled odds retention failed")
+        await asyncio.sleep(24 * 60 * 60)
+
+
 async def _simulation_results_loop():
     while True:
         try:
@@ -153,6 +173,7 @@ async def lifespan(app: FastAPI):
     results_task = None
     alert_task = None
     email_task = None
+    retention_task = asyncio.create_task(_odds_retention_loop())
     oddslink_selected = (
         "oddslink" in service.active_provider_names()
         and service._provider_key_pools["oddslink"].configured
@@ -198,6 +219,12 @@ async def lifespan(app: FastAPI):
             results_task.cancel()
             try:
                 await results_task
+            except asyncio.CancelledError:
+                pass
+        if retention_task is not None:
+            retention_task.cancel()
+            try:
+                await retention_task
             except asyncio.CancelledError:
                 pass
         if email_task is not None:
