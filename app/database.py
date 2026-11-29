@@ -1364,17 +1364,16 @@ class OddsDatabase:
             return dict(row)
 
     def purge_completed_odds(self, retention_hours=24, batch_size=100):
-        """Remove quote history for events whose scheduled start was more than
-        retention_hours ago. CLV is finalized first so its closing consensus is
-        persisted before the source quote archive is pruned.
+        """Prune expired quote history in bounded snapshot batches.
+
+        Retention deliberately does not invoke CLV reporting: CLV calculation
+        can scan a large quote archive and write to the same SQLite database.
+        Cleanup must remain independent of reporting so it can run reliably
+        even when CLV has a large pending backlog.
         """
         retention_hours = max(1, min(int(retention_hours), 24 * 30))
         batch_size = max(1, min(int(batch_size), 1000))
         cutoff = (datetime.now(timezone.utc) - timedelta(hours=retention_hours)).isoformat()
-
-        # Resolve every pending CLV entry while its pregame quote history still
-        # exists. clv_report evaluates all pending entries before limiting output.
-        self.clv_report(limit=1)
 
         with self.connect() as db:
             snapshot_ids = [
