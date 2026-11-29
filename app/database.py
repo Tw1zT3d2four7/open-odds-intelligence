@@ -132,12 +132,23 @@ class OddsDatabase:
                 db.execute("ALTER TABLE clv_entries ADD COLUMN source_account_group TEXT NOT NULL DEFAULT ''")
             if "source_access_class" not in clv_columns:
                 db.execute("ALTER TABLE clv_entries ADD COLUMN source_access_class TEXT NOT NULL DEFAULT 'restricted'")
-            if legacy_clv_account_provenance_missing:
-                db.execute("UPDATE clv_entries SET source_access_class='restricted'")
-            db.execute(
-                "UPDATE clv_entries SET source_access_class='restricted' "
-                "WHERE source_provider='' OR source_account_group=''"
-            )
+            # Legacy CLV access repair is a one-time migration. Running these
+            # updates on every launch needlessly scans and rewrites large tables.
+            clv_access_migration = "migration:clv_access_class_backfill_v1"
+            if db.execute(
+                "SELECT 1 FROM app_state WHERE state_key=?", (clv_access_migration,)
+            ).fetchone() is None:
+                if legacy_clv_account_provenance_missing:
+                    db.execute("UPDATE clv_entries SET source_access_class='restricted'")
+                db.execute(
+                    "UPDATE clv_entries SET source_access_class='restricted' "
+                    "WHERE (source_provider='' OR source_account_group='') "
+                    "AND source_access_class <> 'restricted'"
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                    (clv_access_migration,),
+                )
             # Rebuild legacy CLV identity so free and premium observations of
             # the same selection can coexist without overwriting one another.
             clv_unique_indexes = db.execute("PRAGMA index_list(clv_entries)").fetchall()
@@ -222,25 +233,42 @@ class OddsDatabase:
                 db.execute("ALTER TABLE quotes ADD COLUMN size_source_account_group TEXT NOT NULL DEFAULT ''")
             if "size_source_access_class" not in quote_columns:
                 db.execute("ALTER TABLE quotes ADD COLUMN size_source_access_class TEXT NOT NULL DEFAULT 'restricted'")
-            if legacy_quote_account_group_missing:
-                db.execute("UPDATE quotes SET source_access_class='restricted'")
-            if legacy_size_account_group_missing:
-                db.execute("UPDATE quotes SET size_source_access_class='restricted'")
-            db.execute(
-                "UPDATE quotes SET source_access_class='restricted' "
-                "WHERE source_provider='' OR source_account_group=''"
-            )
-            db.execute(
-                "UPDATE quotes SET size_source_access_class='restricted' "
-                "WHERE size_source_provider='' OR size_source_account_group=''"
-            )
+            # Quote access-class repair touches the entire historical archive.
+            # Persist completion in app_state so a 10+ GB quotes table is not
+            # scanned and rewritten on every container restart.
+            quote_access_migration = "migration:quote_access_class_backfill_v1"
+            if db.execute(
+                "SELECT 1 FROM app_state WHERE state_key=?", (quote_access_migration,)
+            ).fetchone() is None:
+                if legacy_quote_account_group_missing:
+                    db.execute("UPDATE quotes SET source_access_class='restricted'")
+                if legacy_size_account_group_missing:
+                    db.execute("UPDATE quotes SET size_source_access_class='restricted'")
+                db.execute(
+                    "UPDATE quotes SET source_access_class='restricted' "
+                    "WHERE (source_provider='' OR source_account_group='') "
+                    "AND source_access_class <> 'restricted'"
+                )
+                db.execute(
+                    "UPDATE quotes SET size_source_access_class='restricted' "
+                    "WHERE (size_source_provider='' OR size_source_account_group='') "
+                    "AND size_source_access_class <> 'restricted'"
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                    (quote_access_migration,),
+                )
             # Older CLV rows stored the provider's display title instead of
             # the canonical sport key, which made sport-filtered reports miss them.
             # Recover the key from the immutable quote archive where possible.
             # Legacy CLV repair runs at startup. Keep both correlated lookups
             # index-backed; without this composite index a large quote archive
             # can force a full quotes-table scan for every legacy CLV row.
-            db.execute("""
+            clv_sport_migration = "migration:clv_sport_key_backfill_v1"
+            if db.execute(
+                "SELECT 1 FROM app_state WHERE state_key=?", (clv_sport_migration,)
+            ).fetchone() is None:
+                db.execute("""
                 UPDATE clv_entries
                 SET sport = (
                     SELECT q.sport
@@ -260,7 +288,11 @@ class OddsDatabase:
                       AND q.commence_time=clv_entries.commence_time
                       AND q.sport <> ''
                   )
-            """)
+                """)
+                db.execute(
+                    "INSERT OR REPLACE INTO app_state(state_key,state_value) VALUES(?, '1')",
+                    (clv_sport_migration,),
+                )
 
 
 
