@@ -1469,6 +1469,10 @@ def test_completed_odds_retention_removes_expired_quotes_but_keeps_future_and_un
     from datetime import datetime, timedelta, timezone
 
     db = OddsDatabase(tmp_path / "odds-retention.sqlite3")
+    # Retention must not trigger the potentially expensive, write-heavy CLV scan.
+    db.clv_report = lambda *args, **kwargs: (_ for _ in ()).throw(
+        AssertionError("odds retention must not invoke CLV reporting")
+    )
     now = datetime.now(timezone.utc)
     expired_time = (now - timedelta(hours=26)).isoformat()
     future_time = (now + timedelta(hours=6)).isoformat()
