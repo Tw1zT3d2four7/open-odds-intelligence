@@ -139,16 +139,16 @@ async def _automatic_refresh_loop():
         # Refresh providers immediately when their independent schedule is due.
         # Keep provider I/O and SQLite work off the ASGI event loop.
         try:
-            due_providers = await asyncio.to_thread(service.providers_due_for_auto_refresh)
-            if due_providers:
-                result = await asyncio.to_thread(service.refresh, providers=due_providers)
-                succeeded = {
-                    name
-                    for sport_result in (result.get("provider_results") or {}).values()
-                    for name in sport_result.get("providers_succeeded", [])
-                }
-                if succeeded:
-                    await asyncio.to_thread(service.mark_auto_refresh, succeeded)
+            due_jobs = await asyncio.to_thread(service.provider_sports_due_for_auto_refresh)
+            for provider_name, sport_key in due_jobs:
+                result = await asyncio.to_thread(
+                    service.refresh, sport=sport_key, providers=[provider_name]
+                )
+                sport_result = (result.get("provider_results") or {}).get(sport_key, {})
+                if provider_name in sport_result.get("providers_succeeded", []):
+                    await asyncio.to_thread(
+                        service.mark_auto_refresh, [provider_name], sport=sport_key
+                    )
         except Exception as exc:
             service._last_error = f"Unexpected scheduled odds refresh failure: {exc}"
             logger.exception("Scheduled odds refresh failed")
