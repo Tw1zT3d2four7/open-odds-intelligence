@@ -1,4 +1,4 @@
-from app.providers.capabilities import capable_providers
+from app.providers.capabilities import capable_providers, select_preferred_provider
 
 
 def test_capabilities_select_only_providers_implementing_requested_task():
@@ -44,3 +44,22 @@ def test_optional_provider_task_intervals_are_independent_and_persisted(tmp_path
         "provider_task_last_attempt:oddize:player_props:basketball_nba", old
     )
     assert service._provider_task_due("oddize", "player_props", "basketball_nba", 86400)
+
+
+def test_player_props_prefers_batched_provider_and_falls_back_when_unavailable():
+    active = ["the_odds_api", "oddize", "therundown"]
+    assert select_preferred_provider(
+        "player_props", "basketball_nba",
+        active_providers=active,
+        available_providers=["the_odds_api", "oddize"],
+    ) == "oddize"
+    assert select_preferred_provider(
+        "player_props", "basketball_nba",
+        active_providers=active,
+        available_providers=["the_odds_api"],
+    ) == "the_odds_api"
+    assert select_preferred_provider(
+        "scores", "basketball_nba",
+        active_providers=active,
+        available_providers=["the_odds_api"],
+    ) is None
