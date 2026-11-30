@@ -76,6 +76,23 @@ tbody tr:last-child td{border-bottom:0}
 
 @media(max-width:900px){.layout{grid-template-columns:210px minmax(0,1fr)}.cards,.checks{grid-template-columns:1fr}}
 @media(max-width:650px){.topbar-logout{display:inline-flex}.layout{display:block}.sidebar{padding:14px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding-bottom:12px}.workspace-label{display:none}.sidebar-bottom{display:none}nav{display:flex;overflow-x:auto;padding-bottom:3px}nav button{width:auto;white-space:nowrap}.tag{display:none}main{padding:22px 16px 40px}.topbar{align-items:flex-start;flex-direction:column}.secure-pill{align-self:flex-start}}
+
+/* Odds Intelligence green / smoke-gray visual identity */
+:root{color-scheme:dark;--bg:#15191b;--panel:#1d2326;--panel2:#252d30;--line:#394448;--muted:#a2afb0;--text:#f3f7f5;--accent:#00d632;--amber:#f2c66d;--red:#ff7777}
+body{background:radial-gradient(ellipse at 48% -16%,rgba(0,214,50,.11),transparent 44%),linear-gradient(145deg,#191e20,#121618 60%,#1b2022)}
+.sidebar{background:rgba(19,24,26,.96);border-color:var(--line)}
+.mark{border-color:rgba(0,214,50,.55);background:rgba(0,214,50,.09);color:var(--accent)}
+.brand small,.eyebrow{color:var(--accent)}
+nav button:hover{background:#252d30}
+nav button[aria-current="page"]{background:rgba(0,214,50,.10);border-color:rgba(0,214,50,.38);color:#a8f6b5}
+.secure-pill,.workspace-link{border-color:rgba(0,214,50,.42);color:#a8f6b5;background:rgba(0,214,50,.07)}
+.secure-pill:before{background:var(--accent);box-shadow:0 0 12px rgba(0,214,50,.4)}
+.welcome{background:linear-gradient(115deg,#25332c,#202a29 65%,#252c2d);border-color:rgba(0,214,50,.28)}
+.card,.panel{background:linear-gradient(145deg,#242c2f,#1b2124);border-color:var(--line)}
+.check{border-color:rgba(0,214,50,.22)}
+.check strong{color:#8ff5a2}
+.audit-controls input{background:#171d1f}
+th{background:#202729}
 </style>
 </head>
 <body>
