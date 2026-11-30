@@ -225,3 +225,32 @@ def test_service_startup_scrubs_legacy_provider_usage_secrets(tmp_path, monkeypa
     )
     assert "credits_remaining" in service._provider_usage
     assert service._provider_key_pools["the_odds_api"].status()["keys"][0]["status"] == "quota_cooldown"
+
+
+def test_scheduler_ignores_available_but_ineligible_premium_keys(tmp_path, monkeypatch):
+    from app import config
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    monkeypatch.setattr(config, "ODDS_PROVIDER", "therundown")
+    monkeypatch.setattr(config, "ODDS_PROVIDERS_EXPLICIT", True, raising=False)
+    monkeypatch.setattr(config, "ODDS_PROVIDERS", ["therundown"], raising=False)
+    monkeypatch.setattr(
+        config, "THERUNDOWN_API_KEYS",
+        "free-account|FreeKey,premium-account|PremiumKey",
+    )
+    monkeypatch.setattr(config, "THERUNDOWN_API_KEY", "")
+    monkeypatch.setattr(
+        config, "ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES",
+        {"therundown": {"free-account": "free", "premium-account": "premium"}},
+    )
+    monkeypatch.setattr(config, "ODDS_PREMIUM_PROVIDER_POLLING_ENABLED", False)
+    monkeypatch.setattr(config, "RUNDOWN_REFRESH_INTERVAL_SECONDS", 3600)
+
+    service = OddsService(OddsDatabase(tmp_path / "eligible-scheduler-accounts.sqlite3"))
+    pool = service._provider_key_pools["therundown"]
+    free_lease = pool.acquire(allowed_account_groups={"free-account"})
+    pool.mark_failure(free_lease, status_code=429, retry_after_seconds=3600)
+
+    assert pool.status()["keys"][1]["status"] == "available"
+    assert service.provider_sports_due_for_auto_refresh() == []
