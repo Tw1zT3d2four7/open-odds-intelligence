@@ -10,7 +10,7 @@ from . import config
 from .database import OddsDatabase
 from .providers.the_odds_api import TheOddsAPIProvider, ProviderError
 from .providers.therundown import TheRundownProvider
-from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys
+from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys, parse_api_key_entries
 from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
@@ -120,11 +120,13 @@ class OddsService:
         except (TypeError, ValueError, json.JSONDecodeError):
             self._last_provider_results = {}
         def independent_account_keys(*values):
-            """Give each configured credential its own quota/account group."""
-            return [
-                f"account-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]}|{key}"
-                for key in parse_api_keys(*values)
-            ]
+            """Keep explicit groups; otherwise isolate each credential as its own account."""
+            entries = []
+            for group, key in parse_api_key_entries(*values):
+                if group == "default":
+                    group = f"account-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]}"
+                entries.append(f"{group}|{key}")
+            return entries
 
         self._provider_key_pools = {
             "the_odds_api": ProviderKeyPool(
@@ -157,9 +159,12 @@ class OddsService:
                     try:
                         pool.restore_usage(
                             key_status["key_id"], json.loads(saved),
-                            minimum_remaining=config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
-                                provider_name, {}
-                            ).get(key_status.get("account_group"), {}),
+                            minimum_remaining=(
+                                config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(provider_name, {}).get(
+                                    key_status.get("account_group"),
+                                    config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(provider_name, {}).get("default", {}),
+                                )
+                            ),
                         )
                         safe_usage = next(
                             (
@@ -275,9 +280,10 @@ class OddsService:
         return safe
 
     def _record_provider_key_usage(self, provider_name, pool, lease, usage):
-        minimum_remaining = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
-            provider_name, {}
-        ).get(lease.account_group, {})
+        provider_floors = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(provider_name, {})
+        minimum_remaining = provider_floors.get(
+            lease.account_group, provider_floors.get("default", {})
+        )
         pool.record_usage(lease, usage, minimum_remaining=minimum_remaining)
         if usage:
             safe_usage = next(
