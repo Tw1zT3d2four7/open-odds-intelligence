@@ -454,35 +454,55 @@ class OddsService:
     def auto_refresh_provider_names(self):
         return list(self.auto_refresh_schedule())
 
-    def providers_due_for_auto_refresh(self):
+    @staticmethod
+    def _refresh_timestamp_is_due(value, now, interval):
+        if not value:
+            return True
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            age = (now - parsed.astimezone(timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return True
+        return age >= interval
+
+    def provider_sports_due_for_auto_refresh(self):
+        """Return due (provider, sport) jobs; success is persisted per league."""
         now = datetime.now(timezone.utc)
         due = []
         for provider_name, interval in self.auto_refresh_schedule().items():
             key_states = self._provider_key_pools[provider_name].status()["keys"]
             if key_states and all(item["status"] != "available" for item in key_states):
-                # Do not repeatedly wake a provider whose whole account pool is
-                # exhausted or disabled; the key pool itself tracks cooldowns.
                 continue
-            last = self.db.get_state(f"provider_auto_refresh_last:{provider_name}")
-            if not last:
-                due.append(provider_name)
-                continue
-            try:
-                parsed = datetime.fromisoformat(str(last).replace("Z", "+00:00"))
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-                age = (now - parsed.astimezone(timezone.utc)).total_seconds()
-            except (TypeError, ValueError):
-                due.append(provider_name)
-                continue
-            if age >= interval:
-                due.append(provider_name)
+            for sport_key in config.ODDS_SPORTS:
+                if provider_name == "oddize" and sport_key not in ODDIZE_SUPPORTED_SPORTS:
+                    continue
+                if provider_name == "oddslink" and sport_key not in ODDSLINK_SUPPORTED_SPORTS:
+                    continue
+                key = f"provider_auto_refresh_last:{provider_name}:{sport_key}"
+                last = self.db.get_state(key)
+                # Honor the pre-upgrade provider-wide timestamp until each
+                # league has its own successful refresh record.
+                if last is None:
+                    last = self.db.get_state(f"provider_auto_refresh_last:{provider_name}")
+                if self._refresh_timestamp_is_due(last, now, interval):
+                    due.append((provider_name, sport_key))
         return due
 
-    def mark_auto_refresh(self, providers):
+    def providers_due_for_auto_refresh(self):
+        """Compatibility view for callers that only need provider names."""
+        return list(dict.fromkeys(
+            provider for provider, _sport in self.provider_sports_due_for_auto_refresh()
+        ))
+
+    def mark_auto_refresh(self, providers, sport=None):
         stamp = datetime.now(timezone.utc).isoformat()
         for provider_name in providers:
-            self.db.set_state(f"provider_auto_refresh_last:{provider_name}", stamp)
+            key = f"provider_auto_refresh_last:{provider_name}"
+            if sport:
+                key += f":{sport}"
+            self.db.set_state(key, stamp)
         return stamp
 
     @property
