@@ -1,27 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 190" role="img" aria-labelledby="title desc">
-  <title id="title">Odds Intelligence</title>
-  <desc id="desc">A neon green radar and rising bar mark beside the Odds Intelligence wordmark.</desc>
-  <defs>
-    <linearGradient id="signal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#19f044"/>
-      <stop offset="1" stop-color="#00b82c"/>
-    </linearGradient>
-  </defs>
-  <g transform="translate(10 8)">
-    <g fill="none" stroke="url(#signal)" stroke-linecap="round">
-      <path d="M83 8A75 75 0 0 0 8 83" stroke-width="9"/>
-      <path d="M83 29A54 54 0 0 0 29 83" stroke-width="8"/>
-      <path d="M83 50A33 33 0 0 0 50 83" stroke-width="7"/>
-    </g>
-    <circle cx="84" cy="12" r="7" fill="#14e83b"/>
-    <g fill="url(#signal)">
-      <rect x="13" y="88" width="17" height="30" rx="2"/>
-      <rect x="40" y="70" width="17" height="48" rx="2"/>
-      <rect x="67" y="48" width="17" height="70" rx="2"/>
-    </g>
-  </g>
-  <path d="M125 17V132" stroke="#68736e" stroke-width="2"/>
-  <text x="158" y="83" fill="url(#signal)" font-family="Arial, Helvetica, sans-serif" font-size="76" font-style="italic" font-weight="800" letter-spacing="-3">ODDS</text>
-  <text x="164" y="124" fill="#f4f7f5" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="700" letter-spacing="5.1">INTELLIGENCE</text>
-  <text x="10" y="155" fill="#87928c" font-family="Arial, Helvetica, sans-serif" font-size="10" font-weight="700" letter-spacing="2.1">SPORTSBOOK MARKET MONITOR</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 174" role="img" aria-labelledby="title desc">
+<title id="title">Odds Intelligence</title>
+<desc id="desc">Odds Intelligence: a bright green radar and rising-bars emblem, bold italic green ODDS, white INTELLIGENCE, and the gray SPORTSBOOK MARKET MONITOR tagline.</desc>
+<defs><linearGradient id="signal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#19ef3e"/><stop offset="1" stop-color="#00bd2d"/></linearGradient></defs>
+<g transform="translate(8 7)">
+ <g fill="none" stroke="url(#signal)" stroke-linecap="round">
+  <path d="M82 7A76 76 0 0 0 6 83" stroke-width="9"/>
+  <path d="M82 28A55 55 0 0 0 27 83" stroke-width="8"/>
+  <path d="M82 49A34 34 0 0 0 48 83" stroke-width="7"/>
+ </g>
+ <circle cx="84" cy="11" r="6.5" fill="#14e83b"/>
+ <g fill="url(#signal)">
+  <rect x="11" y="88" width="17" height="29" rx="2"/>
+  <rect x="38" y="70" width="17" height="47" rx="2"/>
+  <rect x="65" y="47" width="17" height="70" rx="2"/>
+ </g>
+</g>
+<path d="M119 12V133" stroke="#748079" stroke-width="2"/>
+<text x="147" y="78" fill="url(#signal)" font-family="Arial,Helvetica,sans-serif" font-size="77" font-style="italic" font-weight="900" letter-spacing="-3.4">ODDS</text>
+<text x="153" y="116" fill="#f4f7f5" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" letter-spacing="4.7">INTELLIGENCE</text>
+<text x="8" y="151" fill="#89948e" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700" letter-spacing="2.05">SPORTSBOOK MARKET MONITOR</text>
 </svg>
