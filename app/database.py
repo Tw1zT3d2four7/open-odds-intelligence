@@ -1243,6 +1243,7 @@ class OddsDatabase:
                             "clv_percent": clv}
         return None
 
+    @serialize_database_writes
     def clv_report(self, sport=None, limit=500, include_premium=None):
         """Resolve tracked entries against the last pregame no-vig peer consensus.
 
