@@ -59,6 +59,11 @@ def test_player_props_prefers_batched_provider_and_falls_back_when_unavailable()
         available_providers=["the_odds_api"],
     ) == "the_odds_api"
     assert select_preferred_provider(
+        "player_props", "basketball_nba",
+        active_providers=["the_odds_api"],
+        available_providers=["the_odds_api", "oddize"],
+    ) == "the_odds_api"
+    assert select_preferred_provider(
         "scores", "basketball_nba",
         active_providers=active,
         available_providers=["the_odds_api"],
