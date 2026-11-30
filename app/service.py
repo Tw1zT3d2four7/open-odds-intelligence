@@ -377,7 +377,7 @@ class OddsService:
                 f"No provider account groups are eligible for polling: {provider_name}"
             )
         last_error = None
-        for _ in range(pool.status()["configured_keys"] + 1):
+        for _ in range(pool.status()["configured_keys"]):
             try:
                 lease = pool.acquire(allowed_account_groups=allowed_account_groups)
             except NoAvailableKeys as exc:
@@ -1061,7 +1061,7 @@ class OddsService:
                 self.db.set_state(state_key, datetime.now(timezone.utc).isoformat())
                 group_done = False
                 last_error = None
-                for _ in range(pool.status()["configured_keys"]):
+                for _ in range(pool.status()["configured_keys"] + 1):
                     try:
                         lease = pool.acquire(allowed_account_groups=eligible_account_groups)
                     except NoAvailableKeys as exc:
