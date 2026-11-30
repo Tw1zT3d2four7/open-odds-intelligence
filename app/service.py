@@ -10,7 +10,7 @@ from . import config
 from .database import OddsDatabase
 from .providers.the_odds_api import TheOddsAPIProvider, ProviderError
 from .providers.therundown import TheRundownProvider
-from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys
+from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys, parse_api_key_entries
 from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
@@ -119,18 +119,35 @@ class OddsService:
             self._last_provider_results = json.loads(self.db.get_state("provider_coverage") or "{}")
         except (TypeError, ValueError, json.JSONDecodeError):
             self._last_provider_results = {}
+        def independent_account_keys(*values):
+            """Keep explicit groups; otherwise isolate each credential as its own account."""
+            entries = []
+            for group, key in parse_api_key_entries(*values):
+                if group == "default":
+                    group = f"account-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]}"
+                entries.append(f"{group}|{key}")
+            return entries
+
         self._provider_key_pools = {
             "the_odds_api": ProviderKeyPool(
-                "the_odds_api", [config.THE_ODDS_API_KEYS, config.THE_ODDS_API_KEY]
+                "the_odds_api", independent_account_keys(
+                    config.THE_ODDS_API_KEYS, config.THE_ODDS_API_KEY
+                )
             ),
             "oddize": ProviderKeyPool(
-                "oddize", [config.ODDIZE_API_KEYS, config.ODDIZE_API_KEY]
+                "oddize", independent_account_keys(
+                    config.ODDIZE_API_KEYS, config.ODDIZE_API_KEY
+                )
             ),
             "oddslink": ProviderKeyPool(
-                "oddslink", [config.ODDSLINK_API_KEYS, config.ODDSLINK_API_KEY]
+                "oddslink", independent_account_keys(
+                    config.ODDSLINK_API_KEYS, config.ODDSLINK_API_KEY
+                )
             ),
             "therundown": ProviderKeyPool(
-                "therundown", [config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY]
+                "therundown", independent_account_keys(
+                    config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY
+                )
             ),
         }
         for provider_name, pool in self._provider_key_pools.items():
@@ -142,9 +159,12 @@ class OddsService:
                     try:
                         pool.restore_usage(
                             key_status["key_id"], json.loads(saved),
-                            minimum_remaining=config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
-                                provider_name, {}
-                            ).get(key_status.get("account_group"), {}),
+                            minimum_remaining=(
+                                config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(provider_name, {}).get(
+                                    key_status.get("account_group"),
+                                    config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(provider_name, {}).get("default", {}),
+                                )
+                            ),
                         )
                         safe_usage = next(
                             (
@@ -260,9 +280,10 @@ class OddsService:
         return safe
 
     def _record_provider_key_usage(self, provider_name, pool, lease, usage):
-        minimum_remaining = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
-            provider_name, {}
-        ).get(lease.account_group, {})
+        provider_floors = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(provider_name, {})
+        minimum_remaining = provider_floors.get(
+            lease.account_group, provider_floors.get("default", {})
+        )
         pool.record_usage(lease, usage, minimum_remaining=minimum_remaining)
         if usage:
             safe_usage = next(
@@ -1040,7 +1061,7 @@ class OddsService:
                 self.db.set_state(state_key, datetime.now(timezone.utc).isoformat())
                 group_done = False
                 last_error = None
-                for _ in range(pool.status()["configured_keys"]):
+                for _ in range(pool.status()["configured_keys"] + 1):
                     try:
                         lease = pool.acquire(allowed_account_groups=eligible_account_groups)
                     except NoAvailableKeys as exc:

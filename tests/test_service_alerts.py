@@ -388,7 +388,7 @@ def test_discord_final_score_sync_stays_off_without_active_rundown(tmp_path, mon
     assert result["skipped"] is True
 
 
-def test_discord_final_score_sync_respects_rundown_shared_quota_cooldown(tmp_path, monkeypatch):
+def test_discord_final_score_sync_cools_down_each_independent_rundown_account(tmp_path, monkeypatch):
     from datetime import datetime, timedelta, timezone
     from app.providers.the_odds_api import ProviderError
 
@@ -422,5 +422,8 @@ def test_discord_final_score_sync_respects_rundown_shared_quota_cooldown(tmp_pat
     monkeypatch.setattr(service, "_new_provider", lambda name, key: RateLimitedScoresProvider(key))
     result = service.sync_simulation_results()
     assert result["ok"] is False
-    assert calls == ["Rundown-Key-Two"]
+    assert calls == ["Rundown-Key-Two", "Rundown-Key-One"]
     assert "all configured keys are unavailable" in result["error"]
+    key_statuses = service._provider_key_pools["therundown"].status()["keys"]
+    assert {item["status"] for item in key_statuses} == {"quota_cooldown"}
+    assert len({item["account_group"] for item in key_statuses}) == 2
