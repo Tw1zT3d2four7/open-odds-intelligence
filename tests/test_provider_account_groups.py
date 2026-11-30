@@ -254,3 +254,34 @@ def test_scheduler_ignores_available_but_ineligible_premium_keys(tmp_path, monke
 
     assert pool.status()["keys"][1]["status"] == "available"
     assert service.provider_sports_due_for_auto_refresh() == []
+
+
+
+def test_service_treats_each_ungrouped_api_key_as_an_independent_account(
+    tmp_path, monkeypatch
+):
+    from app import config
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    for name, value in {
+        "THERUNDOWN_API_KEYS": "Rundown-One,Rundown-Two",
+        "THERUNDOWN_API_KEY": "",
+        "THE_ODDS_API_KEYS": "Odds-One,Odds-Two",
+        "THE_ODDS_API_KEY": "",
+        "ODDIZE_API_KEYS": "Oddize-One,Oddize-Two",
+        "ODDIZE_API_KEY": "",
+        "ODDSLINK_API_KEYS": "OddsLink-One,OddsLink-Two",
+        "ODDSLINK_API_KEY": "",
+    }.items():
+        monkeypatch.setattr(config, name, value, raising=False)
+
+    service = OddsService(OddsDatabase(tmp_path / "independent-provider-accounts.sqlite3"))
+
+    for provider_name in ("therundown", "the_odds_api", "oddize", "oddslink"):
+        groups = {
+            item["account_group"]
+            for item in service._provider_key_pools[provider_name].status()["keys"]
+        }
+        assert len(groups) == 2, provider_name
+        assert all(group.startswith("account-") for group in groups), provider_name
