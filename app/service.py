@@ -1112,7 +1112,9 @@ class OddsService:
         eligible_account_groups = self._eligible_provider_account_groups("therundown")
         simulator_enabled = bool(
             config.SIMULATION_RESULTS_SYNC_ENABLED
-            and "therundown" in self.active_provider_names()
+            and "therundown" in capable_providers(
+                "scores", active_providers=self.active_provider_names()
+            )
             and self._provider_key_pools["therundown"].configured
             and eligible_account_groups
         )
