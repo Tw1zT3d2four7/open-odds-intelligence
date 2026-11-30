@@ -834,20 +834,39 @@ class OddsService:
                         if due:
                             self._player_props_last_attempt = now
                             self.db.set_state("player_props_last_attempt", now.isoformat())
-                            self._player_props_status = provider.fetch_player_props(
-                                sport_key, events, config.PLAYER_PROPS_MARKETS,
-                                config.PLAYER_PROPS_MAX_EVENTS,
-                            )
-                            self._player_props_status["last_updated"] = now.isoformat()
-                            self._player_props_status["refresh_interval_seconds"] = (
-                                config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS
-                            )
-                            self._record_provider_key_usage(
-                                provider_name, pool, lease, provider.usage
-                            )
-                            self._remember_provider_usage(
-                                provider.usage, provider_name, lease.fingerprint
-                            )
+                            try:
+                                self._player_props_status = provider.fetch_player_props(
+                                    sport_key, events, config.PLAYER_PROPS_MARKETS,
+                                    config.PLAYER_PROPS_MAX_EVENTS,
+                                )
+                                self._player_props_status["last_updated"] = now.isoformat()
+                                self._player_props_status["refresh_interval_seconds"] = (
+                                    config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS
+                                )
+                            except ProviderError as props_error:
+                                self._player_props_status = {
+                                    "enabled": True, "sport": sport_key,
+                                    "events_requested": 0, "events_with_props": 0,
+                                    "reason": str(props_error),
+                                    "last_attempt": now.isoformat(),
+                                    "refresh_interval_seconds": config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS,
+                                }
+                                provider_errors.append(
+                                    f"{sport_key} / {provider_name} props: {props_error}"
+                                )
+                                pool.mark_failure(
+                                    lease,
+                                    status_code=getattr(props_error, "status_code", None),
+                                    message=str(props_error),
+                                    retry_after_seconds=getattr(props_error, "retry_after", None),
+                                )
+                            finally:
+                                self._record_provider_key_usage(
+                                    provider_name, pool, lease, provider.usage
+                                )
+                                self._remember_provider_usage(
+                                    provider.usage, provider_name, lease.fingerprint
+                                )
                         else:
                             remaining = max(
                                 0, int(
