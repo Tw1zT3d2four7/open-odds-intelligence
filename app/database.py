@@ -8,6 +8,7 @@ from statistics import median
 from .math import american_to_decimal, no_vig_probabilities
 
 from . import config
+from .sqlite_write_lock import serialize_database_writes
 
 
 class OddsDatabase:
@@ -25,6 +26,7 @@ class OddsDatabase:
         conn.execute("PRAGMA busy_timeout=30000")
         return conn
 
+    @serialize_database_writes
     def initialize(self):
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -304,6 +306,7 @@ class OddsDatabase:
     def _normalized_result_team(value):
         return "".join(character.lower() for character in str(value or "") if character.isalnum())
 
+    @serialize_database_writes
     def save_simulation_settlements(self, results):
         """Persist only final results that exactly match an archived event identity."""
         inserted = corrected = duplicates = 0
@@ -402,6 +405,7 @@ class OddsDatabase:
                     duplicates += 1
         return {"inserted": inserted, "corrected": corrected, "duplicates": duplicates, "rejected": rejected}
 
+    @serialize_database_writes
     def save_simulation_training_settlements(self, results):
         """Persist operator-verified historical outcomes used only for model training.
 
@@ -521,6 +525,7 @@ class OddsDatabase:
             ).fetchone()
         return row["state_value"] if row else None
 
+    @serialize_database_writes
     def set_state(self, key, value):
         with self.connect() as db:
             db.execute(
@@ -528,6 +533,7 @@ class OddsDatabase:
                 (key, str(value)),
             )
 
+    @serialize_database_writes
     def save_snapshot(self, sport, events, provider="unknown", fetched_at=None):
         fetched_at = fetched_at or datetime.now(timezone.utc).isoformat()
         if not isinstance(events, list):
@@ -973,6 +979,7 @@ class OddsDatabase:
         return [dict(row) for row in reversed(rows)]
 
 
+    @serialize_database_writes
     def record_clv_candidates(self, candidates, observed_at=None):
         """Persist the first valid EV observation for each exact selection."""
         if not isinstance(candidates, list):
@@ -1310,6 +1317,7 @@ class OddsDatabase:
         return {"entries": rows, "summary": dict(summary),
                 "method": "Entry American odds compared with last pregame no-vig consensus price from at least two other complete same-line sportsbooks. Positive means the entry price beat that consensus close; this is not betting profit or a win-rate measure."}
 
+    @serialize_database_writes
     def claim_alert(self, fingerprint, alert_type, summary, sent_at=None,
                     event_id=None, commence_time=None, embed_json=None):
         """Atomically claim an alert and retain metadata for Discord message lifecycle edits."""
@@ -1322,6 +1330,7 @@ class OddsDatabase:
                 (fingerprint, sent_at, alert_type, summary, event_id, commence_time, embed_json))
             return cur.rowcount == 1
 
+    @serialize_database_writes
     def mark_alert_message(self, fingerprint, message_id, embed_json=None):
         with self.connect() as db:
             db.execute(
@@ -1347,6 +1356,7 @@ class OddsDatabase:
                 (str(event_id),),
             ).fetchone() is not None
 
+    @serialize_database_writes
     def update_alert_lifecycle(self, fingerprint, lifecycle_status):
         if lifecycle_status not in ("started", "final"):
             raise ValueError("Invalid Discord alert lifecycle status")
@@ -1354,6 +1364,7 @@ class OddsDatabase:
             db.execute("UPDATE sent_alerts SET lifecycle_status=? WHERE fingerprint=?",
                        (lifecycle_status, fingerprint))
 
+    @serialize_database_writes
     def release_alert(self, fingerprint):
         with self.connect() as db:
             db.execute("DELETE FROM sent_alerts WHERE fingerprint=?", (fingerprint,))
@@ -1363,6 +1374,7 @@ class OddsDatabase:
             row = db.execute("SELECT COUNT(*) AS sent, MAX(sent_at) AS last_sent FROM sent_alerts").fetchone()
             return dict(row)
 
+    @serialize_database_writes
     def purge_completed_odds(self, retention_hours=24, batch_size=100):
         """Prune expired quote history in bounded snapshot batches.
 
