@@ -742,7 +742,7 @@ class OddsService:
                     oddize_quota_blocked = False
                     oddize_props = None
                     oddize_alts = None
-                    if (provider_name == props_provider == "oddize" and config.ODDIZE_PROPS_ENABLED
+                    if (events and provider_name == props_provider == "oddize" and config.ODDIZE_PROPS_ENABLED
                             and provider_name in capable_providers(
                                 "player_props", sport_key, active_providers=[provider_name]
                             ) and self._provider_task_due(
@@ -787,7 +787,7 @@ class OddsService:
                                 "prop_types_requested": [], "props_added": 0,
                                 "reason": str(props_error),
                             }
-                    if (provider_name == "oddize" and config.ODDIZE_ALTS_ENABLED
+                    if (events and provider_name == "oddize" and config.ODDIZE_ALTS_ENABLED
                             and not oddize_quota_blocked
                             and provider_name in capable_providers(
                                 "alternate_lines", sport_key, active_providers=[provider_name]
@@ -819,7 +819,7 @@ class OddsService:
                             provider_errors.append(
                                 f"{sport_key} / {provider_name} alternate lines: {alt_error}"
                             )
-                    if (config.PLAYER_PROPS_ENABLED
+                    if (events and config.PLAYER_PROPS_ENABLED
                             and sport_key == config.PLAYER_PROPS_SPORT
                             and provider_name == props_provider == "the_odds_api"
                             and provider_name in capable_providers(
