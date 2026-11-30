@@ -96,8 +96,20 @@ header>div:first-child>small{font-size:9px;letter-spacing:.13em;color:#87958f}
 .signout-link{background:#202729;border-color:#414d50;color:#e6eeea}
 .signout-link:hover{border-color:var(--accent);color:#a8f6b5}
 @media(max-width:650px){header .brand-logo{width:215px}}
+/* One master Odds Intelligence lockup: same proportions on every page. */
+.brand-logo{display:block!important;width:224px!important;max-width:min(48vw,224px)!important;height:auto!important;max-height:none!important;object-fit:contain!important;object-position:left center!important;margin:0!important}
+.brand{display:flex!important;align-items:center!important;gap:0!important;letter-spacing:0!important}
+header .brand-logo{width:224px!important;max-width:min(48vw,224px)!important}
+header{background:#151b1a!important;border-bottom:1px solid #29332f!important}
+body{background:radial-gradient(ellipse 78% 46% at 52% 100%,rgba(0,105,43,.19),transparent 72%),linear-gradient(180deg,#151b1a 0%,#171e1c 55%,#111715 100%)!important;color:#edf3ef}
+.card,.panel,.provider-card,.tablewrap,.table-wrap{background:linear-gradient(145deg,#252e2c,#202826)!important;border-color:#36413e!important}
+input,select,textarea{background:#202927!important;border-color:#3a4641!important;color:#edf3ef!important}
+button.primary,.primary{background:#00d21a!important;border-color:#00d21a!important;color:#071509!important;font-weight:750!important}
+a{color:#8bed9b}
+@media(max-width:680px){.brand-logo,header .brand-logo{width:200px!important;max-width:58vw!important}}
+
 </style></head><body class="subscriber-workspace">
-<header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"><small>SPORTSBOOK MARKET MONITOR</small></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
+<header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence — Sportsbook Market Monitor"></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
 <main>
 <div class="bar"><select id="sport"><option value="">All configured sports</option></select><button class="primary" id="refresh">Refresh odds</button><button id="reload">Reload view</button><span class="pill" id="updated">Waiting for data</span></div>
 <div class="notice" id="notice">Checking provider status…</div>
