@@ -638,6 +638,18 @@ class OddsService:
             return max(0.0, requested)
         return base
 
+    def _provider_task_due(self, provider_name, task_name, sport, interval_seconds):
+        """Throttle optional provider endpoints independently from main odds."""
+        state_key = f"provider_task_last_attempt:{provider_name}:{task_name}:{sport}"
+        last = self.db.get_state(state_key)
+        now = datetime.now(timezone.utc)
+        if not self._refresh_timestamp_is_due(last, now, interval_seconds):
+            return False
+        # Persist before the call: manual refreshes and retries must not turn
+        # a failing optional endpoint into a quota-consuming request loop.
+        self.db.set_state(state_key, now.isoformat())
+        return True
+
     def _fetch_odds_with_retry(self, provider, sport):
         """Retry only transient failures; never repeat quota or credential failures."""
         attempts = config.PROVIDER_RETRY_ATTEMPTS
@@ -707,6 +719,9 @@ class OddsService:
                     if (provider_name == "oddize" and config.ODDIZE_PROPS_ENABLED
                             and provider_name in capable_providers(
                                 "player_props", sport_key, active_providers=[provider_name]
+                            ) and self._provider_task_due(
+                                provider_name, "player_props", sport_key,
+                                config.ODDIZE_PROPS_REFRESH_INTERVAL_SECONDS,
                             )):
                         cursor_key = f"oddize_prop_cursor:{sport_key}"
                         try:
@@ -750,6 +765,9 @@ class OddsService:
                             and not oddize_quota_blocked
                             and provider_name in capable_providers(
                                 "alternate_lines", sport_key, active_providers=[provider_name]
+                            ) and self._provider_task_due(
+                                provider_name, "alternate_lines", sport_key,
+                                config.ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS,
                             )):
                         try:
                             oddize_alts = provider.fetch_alternate_lines(
