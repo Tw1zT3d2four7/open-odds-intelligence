@@ -4,7 +4,7 @@
 <style>
 :root{color-scheme:dark;--bg:#07111f;--panel:#101d30;--panel2:#152740;--line:#29415e;--muted:#93a9c2;--text:#edf5ff;--accent:#22d3c5;--good:#22d3c5;--warn:#f0bd65;--bad:#ed8585}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
-header{padding:18px 28px;border-bottom:1px solid var(--line);background:rgba(7,17,31,.96);display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:20;backdrop-filter:blur(14px)}header .brand-logo{display:block;width:min(340px,70vw);height:auto;margin-bottom:6px}
+header{padding:18px 28px;border-bottom:1px solid var(--line);background:rgba(7,17,31,.96);display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:20;backdrop-filter:blur(14px)}header .brand-logo{display:block;width:min(250px,58vw);height:auto;max-height:54px;margin-bottom:4px}
 h1{font-size:20px;margin:0;letter-spacing:.04em}h2{font-size:17px;margin:0 0 14px}h3{font-size:15px;margin:0 0 12px}small,.muted{color:var(--muted)}main{padding:22px;max-width:1600px;margin:auto}
 .bar,.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 button,select,input{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:9px 12px;border-radius:7px}
@@ -60,17 +60,144 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04
 }
 @media(max-width:480px){.cards{grid-template-columns:1fr 1fr}.value{font-size:19px}main{padding:10px}.panel{padding:11px}}
 body.subscriber-workspace #refresh,body.subscriber-workspace #reload,body.subscriber-workspace #updated,body.subscriber-workspace #notice,body.subscriber-workspace #providerPanel,body.subscriber-workspace #refreshLimits{display:none!important}
+
+/* Odds Intelligence green / smoke-gray visual identity */
+:root{color-scheme:dark;--bg:#15191b;--panel:#1d2326;--panel2:#252d30;--line:#394448;--muted:#a2afb0;--text:#f3f7f5;--accent:#00d632;--good:#00df55;--warn:#f2c66d;--bad:#ff7777;--amber:#f2c66d;--red:#ff7777}
+body{background-color:var(--bg);background-image:radial-gradient(ellipse at 50% -18%,rgba(0,214,50,.10),transparent 43%),linear-gradient(145deg,#191e20 0%,#121618 58%,#1b2022 100%)}
+header{background:rgba(21,25,27,.92);border-color:rgba(130,151,143,.22)}
+.card,.panel,.provider-card{background:linear-gradient(145deg,rgba(36,44,47,.97),rgba(27,33,36,.98));border-color:var(--line);box-shadow:0 10px 28px rgba(0,0,0,.16)}
+button,select,input{background:#222a2d;border-color:#414d50}
+button:hover{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,214,50,.13)}
+button.primary{background:var(--accent);color:#07140a}
+.tab.active{background:rgba(0,214,50,.10);border-color:var(--accent);color:#48f36b}
+.good{color:#00e65a}
+a{accent-color:var(--accent)}
+/* Final shared header and control polish */
+header{min-height:78px;background:rgba(21,25,27,.96);border-color:rgba(130,151,143,.22)}
+header>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+header>div:first-child>small{color:#87958f;font-size:10px;letter-spacing:.10em}
+.account-link{border-color:rgba(0,214,50,.42);background:rgba(0,214,50,.08);color:#a8f6b5}
+.account-link:hover{background:rgba(0,214,50,.17);border-color:var(--accent);color:#fff}
+.signout-link{border-color:#414d50;background:#202729;color:#e6eeea}
+.signout-link:hover{border-color:var(--accent);color:#a8f6b5}
+button:not(.primary):hover,select:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tab.active{background:rgba(0,214,50,.10);border-color:rgba(0,214,50,.58);color:#8ff5a2}
+@media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:10px}.header-actions{width:100%;justify-content:flex-end}}
+
+
+/* Exact supplied Odds Intelligence logo across the subscriber workspace */
+header .brand-logo{display:block;width:min(250px,42vw);height:auto;max-height:none;margin:0 0 2px;object-fit:contain;object-position:left center}
+header{min-height:88px}
+header>div:first-child{gap:2px}
+header>div:first-child>small{font-size:9px;letter-spacing:.13em;color:#87958f}
+.account-link{background:rgba(0,214,50,.10);border-color:rgba(0,214,50,.48);color:#a8f6b5}
+.account-link:hover{background:rgba(0,214,50,.2);color:#fff}
+.signout-link{background:#202729;border-color:#414d50;color:#e6eeea}
+.signout-link:hover{border-color:var(--accent);color:#a8f6b5}
+@media(max-width:650px){header .brand-logo{width:215px}}
+/* One master Odds Intelligence lockup: same proportions on every page. */
+.brand-logo{display:block!important;width:224px!important;max-width:min(48vw,224px)!important;height:auto!important;max-height:none!important;object-fit:contain!important;object-position:left center!important;margin:0!important}
+.brand{display:flex!important;align-items:center!important;gap:0!important;letter-spacing:0!important}
+header .brand-logo{width:224px!important;max-width:min(48vw,224px)!important}
+header{background:#151b1a!important;border-bottom:1px solid #29332f!important}
+body{background:radial-gradient(ellipse 78% 46% at 52% 100%,rgba(0,105,43,.19),transparent 72%),linear-gradient(180deg,#151b1a 0%,#171e1c 55%,#111715 100%)!important;color:#edf3ef}
+.card,.panel,.provider-card,.tablewrap,.table-wrap{background:linear-gradient(145deg,#252e2c,#202826)!important;border-color:#36413e!important}
+input,select,textarea{background:#202927!important;border-color:#3a4641!important;color:#edf3ef!important}
+button.primary,.primary{background:#00d21a!important;border-color:#00d21a!important;color:#071509!important;font-weight:750!important}
+a{color:#8bed9b}
+@media(max-width:680px){.brand-logo,header .brand-logo{width:200px!important;max-width:58vw!important}}
+
+
+/* ODDS INTELLIGENCE — MASTER NEON MARKET DESIGN */
+:root{
+ color-scheme:dark!important;
+ --bg:#050a08!important;--panel:#151b1d!important;--panel2:#1b2325!important;
+ --line:#3b4749!important;--muted:#a4b0b1!important;--text:#f4f8f6!important;
+ --accent:#00ed45!important;--good:#00f05a!important;
+}
+html{background:#050a08!important}
+body{isolation:isolate!important;position:relative!important;overflow-x:hidden!important;
+ background:
+ radial-gradient(ellipse 70% 48% at 52% 28%,rgba(0,91,39,.20),transparent 72%),
+ radial-gradient(ellipse 70% 60% at 100% 100%,rgba(0,103,44,.20),transparent 68%),
+ linear-gradient(115deg,#050908 0%,#0a1110 48%,#080d0c 100%)!important;
+ color:#f4f8f6!important}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:
+ linear-gradient(132deg,transparent 0 38%,rgba(0,255,68,.025) 38.1%,rgba(0,255,68,.025) 39.1%,transparent 39.2% 100%),
+ linear-gradient(132deg,transparent 0 43%,rgba(0,255,68,.09) 43.1%,rgba(0,255,68,.09) 44.2%,transparent 44.3% 100%),
+ linear-gradient(132deg,transparent 0 48%,rgba(0,255,68,.055) 48.1%,rgba(0,255,68,.055) 49.5%,transparent 49.6% 100%),
+ linear-gradient(132deg,transparent 0 78%,rgba(0,255,68,.045) 78.1%,rgba(0,255,68,.045) 79.2%,transparent 79.3% 100%),
+ linear-gradient(132deg,transparent 0 84%,rgba(0,255,68,.14) 84.1%,rgba(0,255,68,.14) 85.3%,transparent 85.4% 100%),
+ radial-gradient(ellipse at 50% 45%,transparent 20%,rgba(0,0,0,.22) 100%)}
+header,.topbar,.sidebar{background:linear-gradient(105deg,rgba(5,13,11,.98),rgba(12,22,19,.96) 48%,rgba(7,13,12,.98))!important;
+ border-color:rgba(0,238,67,.32)!important;box-shadow:0 1px 0 rgba(0,255,70,.16),0 12px 38px rgba(0,0,0,.30)!important}
+header{position:relative;overflow:hidden}
+header:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.85;
+ background:linear-gradient(132deg,transparent 0 35%,rgba(0,255,66,.035) 35.1%,rgba(0,255,66,.035) 36.2%,transparent 36.3% 100%),
+ linear-gradient(132deg,transparent 0 47%,rgba(0,255,66,.17) 47.1%,rgba(0,255,66,.17) 48.1%,transparent 48.2% 100%),
+ linear-gradient(132deg,transparent 0 52%,rgba(0,255,66,.075) 52.1%,rgba(0,255,66,.075) 53.1%,transparent 53.2% 100%)}
+header>*{position:relative;z-index:1}
+.brand-logo{width:clamp(300px,34vw,440px)!important;max-width:min(64vw,440px)!important;height:auto!important;max-height:none!important;filter:drop-shadow(0 0 12px rgba(0,255,68,.16))}
+header .brand-logo{width:clamp(300px,34vw,440px)!important;max-width:min(64vw,440px)!important}
+.card,.panel,.provider-card,.welcome,.check,.session-row,.feature-list li,.tablewrap,.table-wrap{
+ background:linear-gradient(145deg,rgba(27,35,37,.97),rgba(17,23,25,.98))!important;
+ border:1px solid rgba(112,133,132,.40)!important;
+ box-shadow:0 14px 38px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.035)!important;
+ border-radius:12px!important}
+.card:first-child,.cards .card:first-child{border-left-color:rgba(0,245,75,.85)!important}
+.value,.metric-value{color:#f7fbf8!important;text-shadow:0 0 18px rgba(0,255,68,.12)}
+h1,h2,h3,strong{color:#f4f8f6}
+.eyebrow,.good,.status,.badge,.secure-pill{color:#18f05a!important}
+.status,.badge,.secure-pill{border-color:rgba(0,245,75,.5)!important;background:rgba(0,245,75,.07)!important}
+button,select,input,textarea{background:linear-gradient(145deg,#20292b,#151d1f)!important;border:1px solid #465356!important;color:#f2f7f4!important;border-radius:9px!important}
+button{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+button:hover,select:hover{border-color:#00ed45!important;box-shadow:0 0 0 1px rgba(0,237,69,.28),0 0 20px rgba(0,237,69,.12)!important}
+button.primary,.primary,button[type=submit],.account-link,.workspace-link a{
+ background:linear-gradient(110deg,#00c936,#00f34b)!important;border:1px solid #00f34b!important;
+ color:#041008!important;font-weight:850!important;
+ box-shadow:0 0 18px rgba(0,255,70,.22),inset 0 1px 0 rgba(255,255,255,.18)!important}
+button.primary:hover,.primary:hover,button[type=submit]:hover,.account-link:hover,.workspace-link a:hover{
+ filter:brightness(1.12)!important;box-shadow:0 0 26px rgba(0,255,70,.38)!important}
+.tab.active,nav button[aria-current=page]{background:linear-gradient(110deg,rgba(0,210,54,.24),rgba(0,255,75,.10))!important;
+ border-color:#00ed45!important;color:#75ff91!important;box-shadow:inset 0 0 18px rgba(0,255,70,.06),0 0 16px rgba(0,255,70,.10)!important}
+a{color:#54f47b}
+input:focus,select:focus,textarea:focus{border-color:#00ed45!important;box-shadow:0 0 0 3px rgba(0,237,69,.14),0 0 18px rgba(0,237,69,.10)!important}
+th{color:#aebcba!important}td{border-color:rgba(116,137,135,.24)!important}
+tbody tr:hover{background:rgba(0,237,69,.045)!important}
+.sidebar{border-right-color:rgba(0,237,69,.24)!important}
+.brand{position:relative;z-index:2}
+.mark{border-color:#00ed45!important;background:rgba(0,237,69,.12)!important;color:#00ed45!important;box-shadow:0 0 18px rgba(0,237,69,.18)}
+footer,.foot{color:#899794!important}
+.intro h1{ text-shadow:0 0 28px rgba(0,255,68,.09)}
+@media(max-width:780px){.brand-logo,header .brand-logo{width:min(300px,72vw)!important;max-width:72vw!important}}
+@media(prefers-reduced-motion:reduce){button{transition:none!important}}
+
+
+/* Metric tiles: restore the vivid green iconography from the approved dashboard reference */
+.metric-cards .metric-card{display:flex!important;align-items:center!important;gap:22px!important;min-height:94px!important;padding:18px 22px!important;
+ background:linear-gradient(145deg,rgba(25,34,35,.98),rgba(18,24,26,.98))!important;
+ border:1px solid rgba(105,126,124,.48)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 12px 28px rgba(0,0,0,.28)!important}
+.metric-cards .metric-card:first-child{border-left:1px solid rgba(0,242,72,.85)!important}
+.metric-cards .metric-icon{display:block!important;flex:0 0 42px!important;width:42px!important;height:42px!important;
+ color:#00ed45!important;filter:drop-shadow(0 0 7px rgba(0,255,67,.48)) drop-shadow(0 0 15px rgba(0,255,67,.18))!important}
+.metric-cards .metric-copy{min-width:0!important}
+.metric-cards .metric-copy small{display:block!important;color:#aeb9b7!important;font-size:12px!important;letter-spacing:.035em!important}
+.metric-cards .metric-copy .value{margin-top:5px!important;font-size:30px!important;line-height:1.05!important;font-weight:850!important;color:#f6faf7!important}
+@media(max-width:620px){.metric-cards .metric-card{gap:14px!important;padding:15px!important}.metric-cards .metric-icon{width:34px!important;height:34px!important;flex-basis:34px!important}}
+
 </style></head><body class="subscriber-workspace">
-<header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"><small>SPORTSBOOK MARKET MONITOR</small></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
+<header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
 <main>
 <div class="bar"><select id="sport"><option value="">All configured sports</option></select><button class="primary" id="refresh">Refresh odds</button><button id="reload">Reload view</button><span class="pill" id="updated">Waiting for data</span></div>
 <div class="notice" id="notice">Checking provider status…</div>
 <section class="panel" id="providerPanel"><div class="bar"><div><h2>Provider connections &amp; free-tier quotas</h2><small id="providerSummary">Loading configured providers…</small></div></div><div class="provider-grid" id="providerGrid"><div class="muted">Loading provider keys…</div></div></section>
-<section class="cards">
-<div class="card"><small>EVENTS WITH QUOTES</small><div class="value" id="events">—</div></div>
-<div class="card"><small>SPORTSBOOKS</small><div class="value" id="books">—</div></div>
-<div class="card"><small>EV OPPORTUNITIES</small><div class="value" id="edges">—</div></div>
-<div class="card"><small>ARBITRAGE FLAGS</small><div class="value" id="arbs">—</div></div>
+<section class="cards metric-cards">
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M3 27h9l6-13 7 24 7-17 4 6h9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="metric-copy"><small>EVENTS WITH QUOTES</small><div class="value" id="events">—</div></div></div>
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="m24 4 20 11-20 11L4 15 24 4Zm-17 19 17 9 17-9M7 33l17 10 17-10" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg><div class="metric-copy"><small>SPORTSBOOKS</small><div class="value" id="books">—</div></div></div>
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="m5 34 12-12 8 7L42 10M30 10h12v12" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="metric-copy"><small>EV OPPORTUNITIES</small><div class="value" id="edges">—</div></div></div>
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 43V5m2 3h26l-5 9 5 9H12" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg><div class="metric-copy"><small>ARBITRAGE FLAGS</small><div class="value" id="arbs">—</div></div></div>
 </section>
 <div class="filters"><label class="muted" for="minEv">Minimum EV %</label><input id="minEv" type="number" min="-100" max="100" step=".25" value="1"><label class="muted" for="consensus">Other books</label><select id="consensus"><option value="1">1+</option><option value="2" selected>2+</option><option value="3">3+</option><option value="4">4+</option></select><button id="apply">Apply filters</button></div>
 <nav class="tabs" aria-label="Market views">

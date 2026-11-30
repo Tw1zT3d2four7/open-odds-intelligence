@@ -49,14 +49,129 @@ footer{padding:18px;text-align:center;color:#6f829b;font-size:11px}
 .hidden{display:none!important}
 @media(max-width:780px){main{max-width:520px;grid-template-columns:1fr;padding:36px 18px}.intro{display:none}.card{padding:24px}.header-note{display:none}}
 @media(max-width:390px){.card{padding:20px}.links{flex-direction:column}}
+
+/* Odds Intelligence green / smoke-gray visual identity */
+:root{color-scheme:dark;--bg:#15191b;--panel:#1d2326;--panel2:#252d30;--line:#394448;--muted:#a2afb0;--text:#f3f7f5;--accent:#00d632;--good:#00df55;--warn:#f2c66d;--bad:#ff7777;--amber:#f2c66d;--red:#ff7777}
+body{background-color:var(--bg);background-image:radial-gradient(ellipse at 50% -18%,rgba(0,214,50,.10),transparent 43%),linear-gradient(145deg,#191e20 0%,#121618 58%,#1b2022 100%)}
+header{background:rgba(21,25,27,.92);border-color:rgba(130,151,143,.22)}
+.card,.panel,.provider-card{background:linear-gradient(145deg,rgba(36,44,47,.97),rgba(27,33,36,.98));border-color:var(--line);box-shadow:0 10px 28px rgba(0,0,0,.16)}
+button,select,input{background:#222a2d;border-color:#414d50}
+button:hover{border-color:var(--accent);box-shadow:0 0 0 2px rgba(0,214,50,.13)}
+button.primary{background:var(--accent);color:#07140a}
+.tab.active{background:rgba(0,214,50,.10);border-color:var(--accent);color:#48f36b}
+.good{color:#00e65a}
+a{accent-color:var(--accent)}
+/* Unified Odds Intelligence brand treatment */
+header{background:rgba(21,25,27,.94);border-bottom:1px solid rgba(130,151,143,.22)}
+.brand{display:flex;align-items:center;gap:0;min-width:0}
+.brand-logo{display:block;width:clamp(190px,22vw,250px);height:auto;max-height:54px;object-fit:contain;object-position:left center}
+main{max-width:1120px;grid-template-columns:minmax(0,1fr) minmax(360px,460px);gap:clamp(42px,7vw,100px);padding:48px 28px}
+.intro{max-width:500px}
+.card{background:linear-gradient(145deg,rgba(36,44,47,.98),rgba(27,33,36,.99));border-color:var(--line);box-shadow:0 24px 72px rgba(0,0,0,.32)}
+.badge{border-color:rgba(0,214,50,.42);background:rgba(0,214,50,.07);color:#75f58e}
+input{background:#20282b;border-color:#414d50}
+button{background:var(--accent);color:#07140a}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.feature{color:#d4ddda}
+.dot{background:var(--accent);box-shadow:0 0 14px rgba(0,214,50,.42)}
+footer{color:#82908d}
+@media(max-width:780px){main{max-width:560px;padding:34px 18px}.intro{display:block}.brand-logo{width:205px}}
+@media(max-width:520px){.intro{display:none}main{padding:28px 16px}.card{padding:24px}}
+
+
+/* Exact supplied Odds Intelligence logo and improved sign-in balance */
+.brand-logo{width:270px;max-width:45vw;height:auto;max-height:none;object-fit:contain}
+header{min-height:82px}
+main{width:min(1160px,100%);grid-template-columns:minmax(0,1fr) minmax(380px,460px);align-items:center;gap:clamp(48px,8vw,112px);padding:58px 30px}
+.intro h1{max-width:570px;font-size:clamp(32px,3.4vw,46px);line-height:1.12;letter-spacing:-.035em}
+.card{padding:30px;background:linear-gradient(145deg,#252d30,#1d2427);border:1px solid #414d50}
+button.primary{background:var(--accent);color:#07140a;border-color:var(--accent)}
+button.primary:disabled{opacity:.58}
+@media(max-width:780px){main{grid-template-columns:1fr;gap:28px;padding:32px 18px}.intro{display:block}.brand-logo{width:225px}}
+@media(max-width:520px){main{padding:22px 16px}.intro{display:none}.brand-logo{width:200px}}
+/* One master Odds Intelligence lockup: same proportions on every page. */
+.brand-logo{display:block!important;width:224px!important;max-width:min(48vw,224px)!important;height:auto!important;max-height:none!important;object-fit:contain!important;object-position:left center!important;margin:0!important}
+.brand{display:flex!important;align-items:center!important;gap:0!important;letter-spacing:0!important}
+header .brand-logo{width:224px!important;max-width:min(48vw,224px)!important}
+header{background:#151b1a!important;border-bottom:1px solid #29332f!important}
+body{background:radial-gradient(ellipse 78% 46% at 52% 100%,rgba(0,105,43,.19),transparent 72%),linear-gradient(180deg,#151b1a 0%,#171e1c 55%,#111715 100%)!important;color:#edf3ef}
+.card,.panel,.provider-card,.tablewrap,.table-wrap{background:linear-gradient(145deg,#252e2c,#202826)!important;border-color:#36413e!important}
+input,select,textarea{background:#202927!important;border-color:#3a4641!important;color:#edf3ef!important}
+button.primary,.primary{background:#00d21a!important;border-color:#00d21a!important;color:#071509!important;font-weight:750!important}
+a{color:#8bed9b}
+@media(max-width:680px){.brand-logo,header .brand-logo{width:200px!important;max-width:58vw!important}}
+
+
+/* ODDS INTELLIGENCE — MASTER NEON MARKET DESIGN */
+:root{
+ color-scheme:dark!important;
+ --bg:#050a08!important;--panel:#151b1d!important;--panel2:#1b2325!important;
+ --line:#3b4749!important;--muted:#a4b0b1!important;--text:#f4f8f6!important;
+ --accent:#00ed45!important;--good:#00f05a!important;
+}
+html{background:#050a08!important}
+body{isolation:isolate!important;position:relative!important;overflow-x:hidden!important;
+ background:
+ radial-gradient(ellipse 70% 48% at 52% 28%,rgba(0,91,39,.20),transparent 72%),
+ radial-gradient(ellipse 70% 60% at 100% 100%,rgba(0,103,44,.20),transparent 68%),
+ linear-gradient(115deg,#050908 0%,#0a1110 48%,#080d0c 100%)!important;
+ color:#f4f8f6!important}
+body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:
+ linear-gradient(132deg,transparent 0 38%,rgba(0,255,68,.025) 38.1%,rgba(0,255,68,.025) 39.1%,transparent 39.2% 100%),
+ linear-gradient(132deg,transparent 0 43%,rgba(0,255,68,.09) 43.1%,rgba(0,255,68,.09) 44.2%,transparent 44.3% 100%),
+ linear-gradient(132deg,transparent 0 48%,rgba(0,255,68,.055) 48.1%,rgba(0,255,68,.055) 49.5%,transparent 49.6% 100%),
+ linear-gradient(132deg,transparent 0 78%,rgba(0,255,68,.045) 78.1%,rgba(0,255,68,.045) 79.2%,transparent 79.3% 100%),
+ linear-gradient(132deg,transparent 0 84%,rgba(0,255,68,.14) 84.1%,rgba(0,255,68,.14) 85.3%,transparent 85.4% 100%),
+ radial-gradient(ellipse at 50% 45%,transparent 20%,rgba(0,0,0,.22) 100%)}
+header,.topbar,.sidebar{background:linear-gradient(105deg,rgba(5,13,11,.98),rgba(12,22,19,.96) 48%,rgba(7,13,12,.98))!important;
+ border-color:rgba(0,238,67,.32)!important;box-shadow:0 1px 0 rgba(0,255,70,.16),0 12px 38px rgba(0,0,0,.30)!important}
+header{position:relative;overflow:hidden}
+header:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.85;
+ background:linear-gradient(132deg,transparent 0 35%,rgba(0,255,66,.035) 35.1%,rgba(0,255,66,.035) 36.2%,transparent 36.3% 100%),
+ linear-gradient(132deg,transparent 0 47%,rgba(0,255,66,.17) 47.1%,rgba(0,255,66,.17) 48.1%,transparent 48.2% 100%),
+ linear-gradient(132deg,transparent 0 52%,rgba(0,255,66,.075) 52.1%,rgba(0,255,66,.075) 53.1%,transparent 53.2% 100%)}
+header>*{position:relative;z-index:1}
+.brand-logo{width:clamp(300px,34vw,440px)!important;max-width:min(64vw,440px)!important;height:auto!important;max-height:none!important;filter:drop-shadow(0 0 12px rgba(0,255,68,.16))}
+header .brand-logo{width:clamp(300px,34vw,440px)!important;max-width:min(64vw,440px)!important}
+.card,.panel,.provider-card,.welcome,.check,.session-row,.feature-list li,.tablewrap,.table-wrap{
+ background:linear-gradient(145deg,rgba(27,35,37,.97),rgba(17,23,25,.98))!important;
+ border:1px solid rgba(112,133,132,.40)!important;
+ box-shadow:0 14px 38px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.035)!important;
+ border-radius:12px!important}
+.card:first-child,.cards .card:first-child{border-left-color:rgba(0,245,75,.85)!important}
+.value,.metric-value{color:#f7fbf8!important;text-shadow:0 0 18px rgba(0,255,68,.12)}
+h1,h2,h3,strong{color:#f4f8f6}
+.eyebrow,.good,.status,.badge,.secure-pill{color:#18f05a!important}
+.status,.badge,.secure-pill{border-color:rgba(0,245,75,.5)!important;background:rgba(0,245,75,.07)!important}
+button,select,input,textarea{background:linear-gradient(145deg,#20292b,#151d1f)!important;border:1px solid #465356!important;color:#f2f7f4!important;border-radius:9px!important}
+button{transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+button:hover,select:hover{border-color:#00ed45!important;box-shadow:0 0 0 1px rgba(0,237,69,.28),0 0 20px rgba(0,237,69,.12)!important}
+button.primary,.primary,button[type=submit],.account-link,.workspace-link a{
+ background:linear-gradient(110deg,#00c936,#00f34b)!important;border:1px solid #00f34b!important;
+ color:#041008!important;font-weight:850!important;
+ box-shadow:0 0 18px rgba(0,255,70,.22),inset 0 1px 0 rgba(255,255,255,.18)!important}
+button.primary:hover,.primary:hover,button[type=submit]:hover,.account-link:hover,.workspace-link a:hover{
+ filter:brightness(1.12)!important;box-shadow:0 0 26px rgba(0,255,70,.38)!important}
+.tab.active,nav button[aria-current=page]{background:linear-gradient(110deg,rgba(0,210,54,.24),rgba(0,255,75,.10))!important;
+ border-color:#00ed45!important;color:#75ff91!important;box-shadow:inset 0 0 18px rgba(0,255,70,.06),0 0 16px rgba(0,255,70,.10)!important}
+a{color:#54f47b}
+input:focus,select:focus,textarea:focus{border-color:#00ed45!important;box-shadow:0 0 0 3px rgba(0,237,69,.14),0 0 18px rgba(0,237,69,.10)!important}
+th{color:#aebcba!important}td{border-color:rgba(116,137,135,.24)!important}
+tbody tr:hover{background:rgba(0,237,69,.045)!important}
+.sidebar{border-right-color:rgba(0,237,69,.24)!important}
+.brand{position:relative;z-index:2}
+.mark{border-color:#00ed45!important;background:rgba(0,237,69,.12)!important;color:#00ed45!important;box-shadow:0 0 18px rgba(0,237,69,.18)}
+footer,.foot{color:#899794!important}
+.intro h1{ text-shadow:0 0 28px rgba(0,255,68,.09)}
+@media(max-width:780px){.brand-logo,header .brand-logo{width:min(300px,72vw)!important;max-width:72vw!important}}
+@media(prefers-reduced-motion:reduce){button{transition:none!important}}
+
 </style>
 </head>
 <body>
 <header>
-  <a class="brand" href="/login" aria-label="Odds Intelligence">
-    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v9l6.5 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M5 16.5 9 13l2 1.5 6-6" stroke="#edf4ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-    <span>ODDS<span>INTELLIGENCE</span></span>
-  </a>
+  <a class="brand" href="/login" aria-label="Odds Intelligence"><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"></a>
   <div class="header-note">Sportsbook market intelligence</div>
 </header>
 <main>
