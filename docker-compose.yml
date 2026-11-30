@@ -1,11 +1,11 @@
 services:
-  open-odds-intelligence:
+  odds-intelligence:
     # Production image from main:
-    image: ghcr.io/tw1zt3d2four7/open-odds-intelligence:latest
+    image: ghcr.io/tw1zt3d2four7/odds-intelligence:latest
     # To test the dev branch image instead, comment out :latest and uncomment :dev:
-    # image: ghcr.io/tw1zt3d2four7/open-odds-intelligence:dev
+    # image: ghcr.io/tw1zt3d2four7/odds-intelligence:dev
     pull_policy: always
-    container_name: open-odds-intelligence
+    container_name: odds-intelligence
     restart: unless-stopped
     env_file:
       - .env
