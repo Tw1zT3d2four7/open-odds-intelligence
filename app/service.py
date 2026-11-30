@@ -473,8 +473,12 @@ class OddsService:
         now = datetime.now(timezone.utc)
         due = []
         for provider_name, interval in self.auto_refresh_schedule().items():
-            key_states = self._provider_key_pools[provider_name].status()["keys"]
-            if key_states and all(item["status"] != "available" for item in key_states):
+            eligible_groups = self._eligible_provider_account_groups(provider_name)
+            key_states = [
+                item for item in self._provider_key_pools[provider_name].status()["keys"]
+                if item.get("account_group") in eligible_groups
+            ]
+            if not key_states or all(item["status"] != "available" for item in key_states):
                 continue
             for sport_key in config.ODDS_SPORTS:
                 if provider_name not in capable_providers(
