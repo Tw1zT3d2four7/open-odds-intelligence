@@ -64,3 +64,28 @@ def capable_providers(task: str, sport: str | None = None,
         if PROVIDER_CAPABILITIES.get(name)
         and PROVIDER_CAPABILITIES[name].supports(task, sport, market)
     ]
+
+
+_TASK_PREFERENCE = {
+    # Oddize batches player props by sport/market; The Odds API fetches props
+    # event-by-event, so prefer the batched adapter and retain a fallback.
+    "player_props": ("oddize", "the_odds_api"),
+    "scores": ("therundown",),
+    "posted_market_limits": ("oddslink",),
+    "alternate_lines": ("oddize",),
+}
+
+
+def select_preferred_provider(task: str, sport: str | None = None,
+                              active_providers=None, available_providers=None) -> str | None:
+    """Choose the most request-efficient capable provider for a single task."""
+    active = set(active_providers or PROVIDER_CAPABILITIES)
+    available = set(available_providers if available_providers is not None else active)
+    candidates = capable_providers(task, sport, active_providers=active)
+    candidates = [name for name in candidates if name in available]
+    preference = _TASK_PREFERENCE.get(task, ())
+    candidates.sort(key=lambda name: (
+        preference.index(name) if name in preference else len(preference),
+        name,
+    ))
+    return candidates[0] if candidates else None
