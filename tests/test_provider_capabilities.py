@@ -26,3 +26,21 @@ def test_capabilities_respect_sport_support_and_active_provider_order():
 def test_capabilities_reject_unknown_tasks_and_providers():
     assert capable_providers("made_up_task", active_providers=["therundown"]) == []
     assert capable_providers("odds", active_providers=["unknown"]) == []
+
+
+def test_optional_provider_task_intervals_are_independent_and_persisted(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    service = OddsService(OddsDatabase(tmp_path / "provider-task-intervals.sqlite3"))
+    assert service._provider_task_due("oddize", "player_props", "basketball_nba", 86400)
+    assert not service._provider_task_due("oddize", "player_props", "basketball_nba", 86400)
+    assert service._provider_task_due("oddize", "alternate_lines", "basketball_nba", 86400)
+    assert service._provider_task_due("oddize", "player_props", "baseball_mlb", 86400)
+
+    old = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+    service.db.set_state(
+        "provider_task_last_attempt:oddize:player_props:basketball_nba", old
+    )
+    assert service._provider_task_due("oddize", "player_props", "basketball_nba", 86400)
