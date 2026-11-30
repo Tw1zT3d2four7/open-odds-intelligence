@@ -1,6 +1,7 @@
 import json
 
 from app.limits import MarketLimitsMonitor, OddsLinkClient, SPORT_MAP
+from app.database import OddsDatabase
 
 
 def fixture(amount=25000, size_kind="posted_limit"):
@@ -799,3 +800,47 @@ def test_market_limit_size_from_unknown_provider_group_is_restricted(tmp_path):
     assert selected[13] == "oddize"
     assert selected[14] == ""
     assert selected[15] == "restricted"
+
+
+
+def test_market_limit_alert_uses_shared_nine_column_sent_alerts_schema(tmp_path, monkeypatch):
+    import app.limits as module
+
+    path = tmp_path / "shared-alerts.sqlite3"
+    OddsDatabase(path)  # Creates the application-wide nine-column sent_alerts table.
+    monkeypatch.setattr(module.config, "DISCORD_WEBHOOK_URL", "https://discord.example/webhook")
+    monitor = MarketLimitsMonitor(path)
+
+    class FakeResponse:
+        status = 204
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    sent = []
+    def fake_urlopen(request, timeout):
+        sent.append(request)
+        return FakeResponse()
+
+    monkeypatch.setattr(module, "urlopen", fake_urlopen)
+    change = {
+        "event_id": "shared-event", "bookmaker_key": "circa",
+        "bookmaker": "Circa", "matchup": "Away @ Home",
+        "market": "spreads", "outcome": "Home", "point": -3.5,
+        "previous_limit": 10000, "limit_amount": 25000,
+        "change_amount": 15000, "change_percent": 150.0,
+        "direction": "increased", "observed_at": "2026-11-30T12:00:00Z",
+        "commence_time": "2026-12-01T01:00:00Z",
+    }
+
+    monitor._send_alerts([change])
+
+    assert len(sent) == 1
+    with OddsDatabase(path).connect() as db:
+        rows = db.execute(
+            "SELECT fingerprint,alert_type,summary,lifecycle_status FROM sent_alerts"
+        ).fetchall()
+    assert len(rows) == 1
+    assert rows[0]["alert_type"] == "market_limit"
+    assert rows[0]["lifecycle_status"] == "pregame"
