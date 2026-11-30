@@ -116,7 +116,17 @@ def test_player_props_cooldown_survives_service_restart(tmp_path, monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
         def fetch_odds(self, sport):
-            return []
+            # Optional props are intentionally skipped when no events exist.
+            # Supply one deterministic synthetic event to exercise the cooldown.
+            return [{
+                "id": "props-cooldown-event",
+                "sport_key": sport,
+                "sport_title": "Basketball",
+                "commence_time": "2099-01-01T00:00:00Z",
+                "home_team": "Home",
+                "away_team": "Away",
+                "bookmakers": [],
+            }]
         def fetch_player_props(self, sport, events, markets, max_events):
             calls.append(sport)
             return {
