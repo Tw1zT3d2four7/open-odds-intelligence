@@ -131,7 +131,7 @@ class OddsService:
             ),
             "therundown": ProviderKeyPool(
                 "therundown", [
-                    f"account-{hashlib.sha256(key.encode(\"utf-8\")).hexdigest()[:12]}|{key}"
+                    f"account-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]}|{key}"
                     for key in parse_api_keys(
                         config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY
                     )
