@@ -842,7 +842,7 @@ class MarketLimitsMonitor:
                         raise RuntimeError(f"Discord HTTP {response.status}")
             except Exception:
                 with database_write_lock(self.path), self._connect() as db:
-                    db.execute("DELETE FROM sent_alerts WHERE fingerprint=?", (fingerprint,)
+                    db.execute("DELETE FROM sent_alerts WHERE fingerprint=?", (fingerprint,))
                     db.commit()
 
     def status(self):
