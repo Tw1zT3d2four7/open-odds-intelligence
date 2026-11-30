@@ -2,7 +2,7 @@
   <img src="web/logo.svg" alt="Odds Intelligence" width="460">
 </p>
 
-# Open Odds Intelligence
+# Odds Intelligence
 
 Open-source, self-hosted sports odds comparison and market-monitoring platform with an optional subscriber account and administrator workspace. Independent of OddsLogic and sportsbooks.
 

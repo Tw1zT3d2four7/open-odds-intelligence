@@ -55,7 +55,7 @@ The codebase contains the subscriber/admin identity and billing implementation, 
 
 ## Container image channels
 
-The repository publishes exactly two rolling image tags: `ghcr.io/tw1zt3d2four7/open-odds-intelligence:latest` from `main`, and `ghcr.io/tw1zt3d2four7/open-odds-intelligence:dev` from `dev`. The standard `docker-compose.yml` uses `latest`. Feature branches do not publish images.
+The repository publishes exactly two rolling image tags: `ghcr.io/tw1zt3d2four7/odds-intelligence:latest` from `main`, and `ghcr.io/tw1zt3d2four7/odds-intelligence:dev` from `dev`. The standard `docker-compose.yml` uses `latest`. Feature branches do not publish images.
 
 ## Single deployment configuration
 
