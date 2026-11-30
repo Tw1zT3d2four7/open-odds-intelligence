@@ -85,6 +85,17 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{ou
 .tab.active{background:rgba(0,214,50,.10);border-color:rgba(0,214,50,.58);color:#8ff5a2}
 @media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:10px}.header-actions{width:100%;justify-content:flex-end}}
 
+
+/* Exact supplied Odds Intelligence logo across the subscriber workspace */
+header .brand-logo{display:block;width:min(250px,42vw);height:auto;max-height:none;margin:0 0 2px;object-fit:contain;object-position:left center}
+header{min-height:88px}
+header>div:first-child{gap:2px}
+header>div:first-child>small{font-size:9px;letter-spacing:.13em;color:#87958f}
+.account-link{background:rgba(0,214,50,.10);border-color:rgba(0,214,50,.48);color:#a8f6b5}
+.account-link:hover{background:rgba(0,214,50,.2);color:#fff}
+.signout-link{background:#202729;border-color:#414d50;color:#e6eeea}
+.signout-link:hover{border-color:var(--accent);color:#a8f6b5}
+@media(max-width:650px){header .brand-logo{width:215px}}
 </style></head><body class="subscriber-workspace">
 <header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"><small>SPORTSBOOK MARKET MONITOR</small></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
 <main>
