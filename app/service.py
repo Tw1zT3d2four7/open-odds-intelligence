@@ -696,9 +696,11 @@ class OddsService:
             skipped_providers = []
             skipped_unconfigured = []
             props_candidates = []
-            if config.ODDIZE_PROPS_ENABLED:
+            if config.ODDIZE_PROPS_ENABLED and "oddize" in provider_names:
                 props_candidates.append("oddize")
-            if config.PLAYER_PROPS_ENABLED and sport_key == config.PLAYER_PROPS_SPORT:
+            if (config.PLAYER_PROPS_ENABLED
+                    and sport_key == config.PLAYER_PROPS_SPORT
+                    and "the_odds_api" in provider_names):
                 props_candidates.append("the_odds_api")
             props_available = []
             for candidate in props_candidates:
