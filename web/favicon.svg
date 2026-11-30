@@ -1,14 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" role="img" aria-labelledby="title">
-<title id="title">Odds Intelligence</title>
-<g fill="none" stroke="#00d21a" stroke-linecap="round">
-<path d="M110 15a95 95 0 0 1 88 59" stroke-width="9"/>
-<path d="M201 112a92 92 0 0 1-146 72" stroke-width="9"/>
-<path d="M19 104a92 92 0 0 1 57-81" stroke-width="9"/>
-<path d="M43 109a68 68 0 0 1 68-68" stroke-width="7"/>
-<path d="M69 109a42 42 0 0 1 42-42" stroke-width="6"/>
-</g>
-<circle cx="166" cy="51" r="10" fill="#00d21a"/>
-<circle cx="49" cy="180" r="10" fill="#00d21a"/>
-<circle cx="110" cy="109" r="7" fill="#00d21a"/>
-<path d="M78 188V140h22v48zM111 188V112h22v76zM144 188V79h22v109z" fill="#00d21a"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112" role="img" aria-label="Odds Intelligence">
+<rect width="112" height="112" rx="24" fill="#151b1a"/>
+<g transform="translate(7 5)">
+ <g fill="none" stroke="#00d21a" stroke-linecap="round">
+  <path d="M76 8A68 68 0 0 0 8 76" stroke-width="8"/>
+  <path d="M76 27A49 49 0 0 0 27 76" stroke-width="7"/>
+  <path d="M76 46A30 30 0 0 0 46 76" stroke-width="6"/>
+ </g>
+ <circle cx="78" cy="12" r="6" fill="#00d21a"/>
+ <g fill="#00d21a"><rect x="12" y="81" width="16" height="20" rx="2"/><rect x="38" y="64" width="16" height="37" rx="2"/><rect x="64" y="43" width="16" height="58" rx="2"/></g>
+</g></svg>
