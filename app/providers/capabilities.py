@@ -79,7 +79,7 @@ _TASK_PREFERENCE = {
 def select_preferred_provider(task: str, sport: str | None = None,
                               active_providers=None, available_providers=None) -> str | None:
     """Choose the most request-efficient capable provider for a single task."""
-    active = set(active_providers or PROVIDER_CAPABILITIES)
+    active = list(active_providers or PROVIDER_CAPABILITIES)
     available = set(available_providers if available_providers is not None else active)
     candidates = capable_providers(task, sport, active_providers=active)
     candidates = [name for name in candidates if name in available]
