@@ -79,6 +79,17 @@ Admin diagnostics must expose provider/account/task/sport status, last attempt, 
 
 All tests must use recorded/synthetic provider responses and mocked transports. CI must fail if a test attempts outbound provider network access. Add assertions for request counts and quota-unit consumption. A live smoke test is optional, separately approved, and capped to the smallest useful request.
 
+## Optional endpoint cadence
+
+Optional tasks are scheduled independently from baseline odds. Oddize player props
+and alternate-line endpoints each persist a per-sport last-attempt timestamp, so
+repeated manual odds refreshes do not repeatedly spend quota on those endpoints.
+Defaults are 24 hours and can be changed with
+`ODDIZE_PROPS_REFRESH_INTERVAL_SECONDS` and
+`ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS` (minimum one hour). The attempt is
+persisted before the request so transient endpoint failures cannot create a
+rapid request loop.
+
 ## Definition of done
 
 - Provider choice is task-specific and explainable.
