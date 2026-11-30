@@ -130,7 +130,12 @@ class OddsService:
                 "oddslink", [config.ODDSLINK_API_KEYS, config.ODDSLINK_API_KEY]
             ),
             "therundown": ProviderKeyPool(
-                "therundown", [config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY]
+                "therundown", [
+                    f"account-{hashlib.sha256(key.encode(\"utf-8\")).hexdigest()[:12]}|{key}"
+                    for key in parse_api_keys(
+                        config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY
+                    )
+                ]
             ),
         }
         for provider_name, pool in self._provider_key_pools.items():
