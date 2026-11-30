@@ -477,9 +477,9 @@ class OddsService:
             if key_states and all(item["status"] != "available" for item in key_states):
                 continue
             for sport_key in config.ODDS_SPORTS:
-                if provider_name == "oddize" and sport_key not in ODDIZE_SUPPORTED_SPORTS:
-                    continue
-                if provider_name == "oddslink" and sport_key not in ODDSLINK_SUPPORTED_SPORTS:
+                if provider_name not in capable_providers(
+                    "odds", sport_key, active_providers=[provider_name]
+                ):
                     continue
                 key = f"provider_auto_refresh_last:{provider_name}:{sport_key}"
                 last = self.db.get_state(key)
