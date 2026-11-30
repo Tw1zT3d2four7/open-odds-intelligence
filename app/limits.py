@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 from . import config
+from .sqlite_write_lock import database_write_lock, serialize_database_writes
 from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_key_entries
 from .providers.oddslink import OddsLinkProvider
 from .providers.the_odds_api import ProviderError
@@ -237,6 +238,7 @@ class MarketLimitsMonitor:
         db.execute("PRAGMA busy_timeout=30000")
         return db
 
+    @serialize_database_writes
     def _initialize(self):
         with self._connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
@@ -482,6 +484,7 @@ class MarketLimitsMonitor:
                 unique_rows[identity] = row
         return [row for identity, row in unique_rows.items() if identity not in conflicting]
 
+    @serialize_database_writes
     def _store_rows(self, rows):
         changes = []
         with self._connect() as db:
@@ -518,6 +521,7 @@ class MarketLimitsMonitor:
         self._send_alerts(changes)
         return changes
 
+    @serialize_database_writes
     def ingest_events(self, events, *, observed_at=None, usage=None, key_fingerprint=None,
                       source_provider="oddslink", source_access_class="restricted",
                       source_capability="posted_market_limits"):
@@ -607,7 +611,7 @@ class MarketLimitsMonitor:
         # Persist the last attempt so container restarts cannot reset the
         # free-tier daily-default polling guard. BEGIN IMMEDIATE also coordinates
         # multiple application workers sharing the same SQLite database.
-        with self._connect() as state_db:
+        with database_write_lock(self.path), self._connect() as state_db:
             state_db.execute("BEGIN IMMEDIATE")
             previous = state_db.execute(
                 "SELECT state_value FROM market_limit_state WHERE state_key='last_attempt'"
@@ -705,7 +709,7 @@ class MarketLimitsMonitor:
                 if any(token in error_text for token in stop_tokens):
                     break
         changes = []
-        with self._connect() as db:
+        with database_write_lock(self.path), self._connect() as db:
             for row in all_rows:
                 previous = db.execute("""
                     SELECT limit_amount,observed_at FROM market_limit_quotes
@@ -739,7 +743,7 @@ class MarketLimitsMonitor:
         self.usage = dict(client.usage)
         self.last_diagnostic = diagnostic
         self.last_error = "; ".join(errors)[:1000] if errors else None
-        with self._connect() as state_db:
+        with database_write_lock(self.path), self._connect() as state_db:
             if self.last_error:
                 state_db.execute(
                     "INSERT OR REPLACE INTO market_limit_state(state_key,state_value) VALUES('last_error',?)",
@@ -815,14 +819,15 @@ class MarketLimitsMonitor:
                 "footer": {"text": "Provider-reported posted market maximum · Currency follows the sportsbook · Not account-specific"},
             }
             fingerprint = hashlib.sha256(identity.encode()).hexdigest()
-            with self._connect() as db:
+            with database_write_lock(self.path), self._connect() as db:
                 exists = db.execute(
                     "SELECT 1 FROM sent_alerts WHERE fingerprint=?", (fingerprint,)
                 ).fetchone()
                 if exists:
                     continue
-                db.execute("INSERT INTO sent_alerts VALUES(?,?,?,?)",
-                           (fingerprint, change["observed_at"], "market_limit", message))
+                db.execute("""INSERT INTO sent_alerts
+                    (fingerprint,sent_at,alert_type,summary) VALUES(?,?,?,?)""",
+                    (fingerprint, change["observed_at"], "market_limit", message))
                 db.commit()
             try:
                 request = Request(
@@ -836,8 +841,8 @@ class MarketLimitsMonitor:
                     if response.status not in (200, 204):
                         raise RuntimeError(f"Discord HTTP {response.status}")
             except Exception:
-                with self._connect() as db:
-                    db.execute("DELETE FROM sent_alerts WHERE fingerprint=?", (fingerprint,))
+                with database_write_lock(self.path), self._connect() as db:
+                    db.execute("DELETE FROM sent_alerts WHERE fingerprint=?", (fingerprint,)
                     db.commit()
 
     def status(self):
