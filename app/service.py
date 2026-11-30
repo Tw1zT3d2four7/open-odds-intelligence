@@ -14,6 +14,7 @@ from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys
 from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
+from .providers.capabilities import capable_providers
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -683,10 +684,9 @@ class OddsService:
             skipped_providers = []
             skipped_unconfigured = []
             for provider_name in provider_names:
-                if provider_name == "oddize" and sport_key not in ODDIZE_SUPPORTED_SPORTS:
-                    skipped_providers.append(provider_name)
-                    continue
-                if provider_name == "oddslink" and sport_key not in ODDSLINK_SUPPORTED_SPORTS:
+                if provider_name not in capable_providers(
+                    "odds", sport_key, active_providers=[provider_name]
+                ):
                     skipped_providers.append(provider_name)
                     continue
                 pool = self._provider_key_pools.get(provider_name)
@@ -1027,7 +1027,9 @@ class OddsService:
         return bool(
             getattr(config, "DISCORD_ALERT_RESULTS_SYNC_ENABLED", False)
             and config.DISCORD_WEBHOOK_URL
-            and "therundown" in self.active_provider_names()
+            and "therundown" in capable_providers(
+                "scores", active_providers=self.active_provider_names()
+            )
             and pool is not None and pool.configured
             and bool(self._eligible_provider_account_groups("therundown"))
         )
