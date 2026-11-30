@@ -119,23 +119,33 @@ class OddsService:
             self._last_provider_results = json.loads(self.db.get_state("provider_coverage") or "{}")
         except (TypeError, ValueError, json.JSONDecodeError):
             self._last_provider_results = {}
+        def independent_account_keys(*values):
+            """Give each configured credential its own quota/account group."""
+            return [
+                f"account-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]}|{key}"
+                for key in parse_api_keys(*values)
+            ]
+
         self._provider_key_pools = {
             "the_odds_api": ProviderKeyPool(
-                "the_odds_api", [config.THE_ODDS_API_KEYS, config.THE_ODDS_API_KEY]
+                "the_odds_api", independent_account_keys(
+                    config.THE_ODDS_API_KEYS, config.THE_ODDS_API_KEY
+                )
             ),
             "oddize": ProviderKeyPool(
-                "oddize", [config.ODDIZE_API_KEYS, config.ODDIZE_API_KEY]
+                "oddize", independent_account_keys(
+                    config.ODDIZE_API_KEYS, config.ODDIZE_API_KEY
+                )
             ),
             "oddslink": ProviderKeyPool(
-                "oddslink", [config.ODDSLINK_API_KEYS, config.ODDSLINK_API_KEY]
+                "oddslink", independent_account_keys(
+                    config.ODDSLINK_API_KEYS, config.ODDSLINK_API_KEY
+                )
             ),
             "therundown": ProviderKeyPool(
-                "therundown", [
-                    f"account-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]}|{key}"
-                    for key in parse_api_keys(
-                        config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY
-                    )
-                ]
+                "therundown", independent_account_keys(
+                    config.THERUNDOWN_API_KEYS, config.THERUNDOWN_API_KEY
+                )
             ),
         }
         for provider_name, pool in self._provider_key_pools.items():
