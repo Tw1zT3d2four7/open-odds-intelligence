@@ -14,7 +14,7 @@ from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys
 from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
-from .providers.capabilities import capable_providers
+from .providers.capabilities import capable_providers, select_preferred_provider
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -695,6 +695,26 @@ class OddsService:
             successful_provider_account_groups = {}
             skipped_providers = []
             skipped_unconfigured = []
+            props_candidates = []
+            if config.ODDIZE_PROPS_ENABLED:
+                props_candidates.append("oddize")
+            if config.PLAYER_PROPS_ENABLED and sport_key == config.PLAYER_PROPS_SPORT:
+                props_candidates.append("the_odds_api")
+            props_available = []
+            for candidate in props_candidates:
+                candidate_pool = self._provider_key_pools.get(candidate)
+                eligible_groups = self._eligible_provider_account_groups(candidate)
+                if candidate_pool and any(
+                    item.get("status") == "available"
+                    and item.get("account_group") in eligible_groups
+                    for item in candidate_pool.status().get("keys", [])
+                ):
+                    props_available.append(candidate)
+            props_provider = select_preferred_provider(
+                "player_props", sport_key,
+                active_providers=props_candidates,
+                available_providers=props_available,
+            )
             for provider_name in provider_names:
                 if provider_name not in capable_providers(
                     "odds", sport_key, active_providers=[provider_name]
@@ -716,7 +736,7 @@ class OddsService:
                     oddize_quota_blocked = False
                     oddize_props = None
                     oddize_alts = None
-                    if (provider_name == "oddize" and config.ODDIZE_PROPS_ENABLED
+                    if (provider_name == props_provider == "oddize" and config.ODDIZE_PROPS_ENABLED
                             and provider_name in capable_providers(
                                 "player_props", sport_key, active_providers=[provider_name]
                             ) and self._provider_task_due(
@@ -795,7 +815,7 @@ class OddsService:
                             )
                     if (config.PLAYER_PROPS_ENABLED
                             and sport_key == config.PLAYER_PROPS_SPORT
-                            and provider_name == "the_odds_api"
+                            and provider_name == props_provider == "the_odds_api"
                             and provider_name in capable_providers(
                                 "player_props", sport_key, active_providers=[provider_name]
                             )):
