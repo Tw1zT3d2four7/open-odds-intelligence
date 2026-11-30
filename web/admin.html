@@ -93,13 +93,21 @@ nav button[aria-current="page"]{background:rgba(0,214,50,.10);border-color:rgba(
 .check strong{color:#8ff5a2}
 .audit-controls input{background:#171d1f}
 th{background:#202729}
+/* Shared Odds Intelligence emblem and charcoal surfaces */
+.mark{display:grid;place-items:center;background:transparent;border:0}
+.mark img{display:block;width:42px;height:42px;object-fit:contain}
+.welcome{background:linear-gradient(115deg,#25332c,#202a29 65%,#252c2d);border-color:rgba(0,214,50,.28)}
+.check{background:linear-gradient(145deg,#252d30,#202729);border-color:#414d50;color:#dce6e1}
+.audit-controls button,.audit-pagination button{background:#222a2d;border-color:#414d50;color:var(--text)}
+.audit-controls button:hover,.audit-pagination button:hover:not(:disabled){background:rgba(0,214,50,.10);border-color:var(--accent);color:#a8f6b5}
+
 </style>
 </head>
 <body>
 <div class="layout">
 <aside class="sidebar">
   <a class="brand" href="/admin" aria-label="Odds Intelligence Admin home">
-    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v9l6.5 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M5 16.5 9 13l2 1.5 6-6" stroke="#edf4ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <span class="mark" aria-hidden="true"><img src="/favicon.svg" alt=""></span>
     <span>ODDS<small>ADMIN CONSOLE</small></span>
   </a>
   <div class="workspace-label">Workspace</div>
