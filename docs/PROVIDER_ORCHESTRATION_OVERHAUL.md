@@ -1,0 +1,93 @@
+# Provider Orchestration Overhaul
+
+## Goals
+
+Odds Intelligence selects the provider and endpoint that best serves each data task while maximizing useful coverage per request and preserving account-specific quota. Providers are capabilities, not independent polling loops.
+
+## Hard constraints
+
+- Work only on `dev-overhaul`; do not create additional branches.
+- Do not modify `dev` or `main` during this work.
+- No live provider requests in CI, unit tests, or development validation.
+- Do not change credentials, quota cooldowns, or user environment configuration.
+- Do not delete, rebuild, compact, or rewrite the production odds archive as part of this overhaul.
+- Keep existing source attribution and historical quote data.
+- Any production smoke test requires explicit operator approval and a documented request budget.
+
+## Required architecture
+
+### 1. Capability registry
+
+Represent each provider/endpoint with explicit metadata:
+- supported task (core odds, event odds, props, alternate lines, historical odds, scores/results, limits);
+- supported sports, markets, regions, and bookmaker coverage;
+- request shape and batching support;
+- documented quota unit and request-cost function;
+- response freshness/delay characteristics;
+- required account entitlement/plan assumptions;
+- incremental/delta support and pagination behavior.
+
+Capabilities must be based on adapter code and provider documentation. Unknown costs or unsupported features fail closed; never guess.
+
+### 2. Request planner
+
+For each requested task and sport:
+1. Determine missing/stale data and required coverage.
+2. Filter providers by verified capability and configured account eligibility.
+3. Estimate request cost using provider-specific quota units.
+4. Rank candidates by expected new usable coverage per quota unit, freshness, and reliability.
+5. Avoid a request if it adds no meaningful coverage or exceeds configured reserve.
+6. Record the decision and reason before execution.
+7. Execute only the selected minimal request set.
+8. Reconcile actual quota headers/usage and returned coverage afterward.
+
+A provider may be selected for one task and not another. The planner must not treat all providers as interchangeable.
+
+### 3. Quota/account ledger
+
+Track each credential/account independently. Distinguish configured, eligible, available, cooling down, quota exhausted, authentication rejected, and unknown. Persist provider-reported reset and remaining values without conflating different quota units. Do not clear cooldowns merely because a dashboard key card looks configured.
+
+### 4. Scheduling
+
+Schedule by task + provider/account + sport (and endpoint where required), not one provider-wide success timestamp. Partial success for one sport must not suppress retries for another. Respect provider minimum intervals, data delay, event start times, and documented reset windows.
+
+### 5. Merge and provenance
+
+Merge only validated observations. Preserve source/provider/account attribution, source update timestamp, fetch timestamp, and event identity. A failed or empty provider response must never erase valid observations from another source. Deduplicate requests when an existing fresh observation already satisfies the task.
+
+### 6. Scores/results
+
+Treat results as a distinct task with its own provider capability and quota budget. Validate event identity, completion state, final score, and corrections before settlement. Never assume an odds endpoint or provider is suitable for scores without verified support.
+
+### 7. Observability
+
+Admin diagnostics must expose provider/account/task/sport status, last attempt, last success, next due, request count, estimated and actual quota cost, coverage added, and precise failure reason. Subscriber-facing diagnostics remain hidden.
+
+## Implementation sequence and acceptance gates
+
+1. **Audit (no behavior changes):** map each adapter's endpoints, request parameters, cost accounting, supported coverage, and error mapping against official documentation.
+2. **Pure planning model:** capability registry and deterministic planner with fixtures; zero network access.
+3. **Quota accounting:** account-scoped quota units, cooldown reasons, reset handling, and compatibility tests.
+4. **Task/sport scheduling:** independent success/failure checkpoints and due-time calculations.
+5. **Adapter execution integration:** planner-selected minimal requests, response validation, provenance-preserving merge.
+6. **Scores/results strategy:** independent capability-based score source and correction-safe settlement.
+7. **Admin diagnostics:** expose decisions and efficiency without leaking credentials.
+8. **Offline end-to-end verification:** recorded fixtures, fake clocks, mocked HTTP, SQLite temporary databases, concurrency tests, and migration tests.
+9. **Release gate:** full CI, application verification, Docker build/publish to the isolated `:dev-overhaul` tag. No deployment or production API smoke test without approval.
+
+## Test policy
+
+All tests must use recorded/synthetic provider responses and mocked transports. CI must fail if a test attempts outbound provider network access. Add assertions for request counts and quota-unit consumption. A live smoke test is optional, separately approved, and capped to the smallest useful request.
+
+## Definition of done
+
+- Provider choice is task-specific and explainable.
+- Request planner demonstrably maximizes marginal coverage per quota unit on fixture scenarios.
+- Account quotas and cooldowns remain isolated.
+- Partial sport failures retry independently.
+- Empty/failed refreshes cannot erase valid merged data.
+- Scores/results are independently sourced and validated.
+- Dashboard freshness is provider/sport/task-specific.
+- All automated tests pass without live API calls.
+- `dev-overhaul` CI and isolated image publication succeed.
+- No changes have been made to `dev` or `main`.
