@@ -108,12 +108,18 @@ ODDSLINK_REFRESH_INTERVAL_SECONDS = (
 )
 ODDIZE_PROPS_ENABLED = os.getenv("ODDIZE_PROPS_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
 ODDIZE_PROP_TYPES_PER_REFRESH = max(0, min(5, int(os.getenv("ODDIZE_PROP_TYPES_PER_REFRESH", "1"))))
+ODDIZE_PROPS_REFRESH_INTERVAL_SECONDS = max(
+    3600, int(os.getenv("ODDIZE_PROPS_REFRESH_INTERVAL_SECONDS", "86400"))
+)
 _oddize_refresh_interval = max(0, int(os.getenv("ODDIZE_REFRESH_INTERVAL_SECONDS", "86400")))
 ODDIZE_REFRESH_INTERVAL_SECONDS = (
     max(86400, _oddize_refresh_interval) if _oddize_refresh_interval > 0 else 0
 )
 ODDIZE_ALTS_ENABLED = os.getenv("ODDIZE_ALTS_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
 ODDIZE_ALT_EVENTS_PER_REFRESH = max(0, min(5, int(os.getenv("ODDIZE_ALT_EVENTS_PER_REFRESH", "1"))))
+ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS = max(
+    3600, int(os.getenv("ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS", "86400"))
+)
 ODDS_REGIONS = os.getenv("ODDS_REGIONS", "us")
 # Optional explicit bookmaker keys; when set, this overrides region selection.
 ODDS_BOOKMAKERS = os.getenv("ODDS_BOOKMAKERS", "").strip()
