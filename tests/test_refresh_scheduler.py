@@ -57,7 +57,7 @@ def test_scheduled_refresh_failure_is_exposed_in_service_status(monkeypatch):
     monkeypatch.setattr(main.config, "ODDS_REFRESH_INTERVAL_SECONDS", 0.01)
     monkeypatch.setattr(main.config, "DISCORD_WEBHOOK_URL", "")
     monkeypatch.setattr(main.service, "auto_refresh_schedule", lambda: {"the_odds_api": 0.01})
-    monkeypatch.setattr(main.service, "providers_due_for_auto_refresh", lambda: ["the_odds_api"])
+    monkeypatch.setattr(main.service, "provider_sports_due_for_auto_refresh", lambda: [("the_odds_api", "nfl")])
     monkeypatch.setattr(type(main.service), "configured", property(lambda self: True))
     monkeypatch.setattr(main.service, "_last_error", None)
 
