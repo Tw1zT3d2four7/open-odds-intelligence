@@ -704,7 +704,10 @@ class OddsService:
                     oddize_quota_blocked = False
                     oddize_props = None
                     oddize_alts = None
-                    if provider_name == "oddize" and config.ODDIZE_PROPS_ENABLED:
+                    if (provider_name == "oddize" and config.ODDIZE_PROPS_ENABLED
+                            and provider_name in capable_providers(
+                                "player_props", sport_key, active_providers=[provider_name]
+                            )):
                         cursor_key = f"oddize_prop_cursor:{sport_key}"
                         try:
                             prop_cursor = int(self.db.get_state(cursor_key) or 0)
@@ -744,7 +747,10 @@ class OddsService:
                                 "reason": str(props_error),
                             }
                     if (provider_name == "oddize" and config.ODDIZE_ALTS_ENABLED
-                            and not oddize_quota_blocked):
+                            and not oddize_quota_blocked
+                            and provider_name in capable_providers(
+                                "alternate_lines", sport_key, active_providers=[provider_name]
+                            )):
                         try:
                             oddize_alts = provider.fetch_alternate_lines(
                                 sport_key, events,
@@ -771,7 +777,10 @@ class OddsService:
                             )
                     if (config.PLAYER_PROPS_ENABLED
                             and sport_key == config.PLAYER_PROPS_SPORT
-                            and provider_name == "the_odds_api"):
+                            and provider_name == "the_odds_api"
+                            and provider_name in capable_providers(
+                                "player_props", sport_key, active_providers=[provider_name]
+                            )):
                         now = datetime.now(timezone.utc)
                         due = (
                             self._player_props_last_attempt is None
