@@ -174,17 +174,30 @@ footer,.foot{color:#899794!important}
 @media(max-width:780px){.brand-logo,header .brand-logo{width:min(300px,72vw)!important;max-width:72vw!important}}
 @media(prefers-reduced-motion:reduce){button{transition:none!important}}
 
+
+/* Metric tiles: restore the vivid green iconography from the approved dashboard reference */
+.metric-cards .metric-card{display:flex!important;align-items:center!important;gap:22px!important;min-height:94px!important;padding:18px 22px!important;
+ background:linear-gradient(145deg,rgba(25,34,35,.98),rgba(18,24,26,.98))!important;
+ border:1px solid rgba(105,126,124,.48)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 12px 28px rgba(0,0,0,.28)!important}
+.metric-cards .metric-card:first-child{border-left:1px solid rgba(0,242,72,.85)!important}
+.metric-cards .metric-icon{display:block!important;flex:0 0 42px!important;width:42px!important;height:42px!important;
+ color:#00ed45!important;filter:drop-shadow(0 0 7px rgba(0,255,67,.48)) drop-shadow(0 0 15px rgba(0,255,67,.18))!important}
+.metric-cards .metric-copy{min-width:0!important}
+.metric-cards .metric-copy small{display:block!important;color:#aeb9b7!important;font-size:12px!important;letter-spacing:.035em!important}
+.metric-cards .metric-copy .value{margin-top:5px!important;font-size:30px!important;line-height:1.05!important;font-weight:850!important;color:#f6faf7!important}
+@media(max-width:620px){.metric-cards .metric-card{gap:14px!important;padding:15px!important}.metric-cards .metric-icon{width:34px!important;height:34px!important;flex-basis:34px!important}}
+
 </style></head><body class="subscriber-workspace">
 <header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
 <main>
 <div class="bar"><select id="sport"><option value="">All configured sports</option></select><button class="primary" id="refresh">Refresh odds</button><button id="reload">Reload view</button><span class="pill" id="updated">Waiting for data</span></div>
 <div class="notice" id="notice">Checking provider status…</div>
 <section class="panel" id="providerPanel"><div class="bar"><div><h2>Provider connections &amp; free-tier quotas</h2><small id="providerSummary">Loading configured providers…</small></div></div><div class="provider-grid" id="providerGrid"><div class="muted">Loading provider keys…</div></div></section>
-<section class="cards">
-<div class="card"><small>EVENTS WITH QUOTES</small><div class="value" id="events">—</div></div>
-<div class="card"><small>SPORTSBOOKS</small><div class="value" id="books">—</div></div>
-<div class="card"><small>EV OPPORTUNITIES</small><div class="value" id="edges">—</div></div>
-<div class="card"><small>ARBITRAGE FLAGS</small><div class="value" id="arbs">—</div></div>
+<section class="cards metric-cards">
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M3 27h9l6-13 7 24 7-17 4 6h9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="metric-copy"><small>EVENTS WITH QUOTES</small><div class="value" id="events">—</div></div></div>
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="m24 4 20 11-20 11L4 15 24 4Zm-17 19 17 9 17-9M7 33l17 10 17-10" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg><div class="metric-copy"><small>SPORTSBOOKS</small><div class="value" id="books">—</div></div></div>
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="m5 34 12-12 8 7L42 10M30 10h12v12" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="metric-copy"><small>EV OPPORTUNITIES</small><div class="value" id="edges">—</div></div></div>
+<div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 43V5m2 3h26l-5 9 5 9H12" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg><div class="metric-copy"><small>ARBITRAGE FLAGS</small><div class="value" id="arbs">—</div></div></div>
 </section>
 <div class="filters"><label class="muted" for="minEv">Minimum EV %</label><input id="minEv" type="number" min="-100" max="100" step=".25" value="1"><label class="muted" for="consensus">Other books</label><select id="consensus"><option value="1">1+</option><option value="2" selected>2+</option><option value="3">3+</option><option value="4">4+</option></select><button id="apply">Apply filters</button></div>
 <nav class="tabs" aria-label="Market views">
