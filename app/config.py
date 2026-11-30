@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 
 load_dotenv()
-APP_NAME = os.getenv("APP_NAME", "Open Odds Intelligence")
+APP_NAME = os.getenv("APP_NAME", "Odds Intelligence")
 ODDS_PROVIDER = os.getenv("ODDS_PROVIDER", "none").strip().lower()
 # Optional simultaneous providers; when omitted, retain the legacy single-provider setting.
 ODDS_PROVIDERS_EXPLICIT = bool(os.getenv("ODDS_PROVIDERS", "").strip())

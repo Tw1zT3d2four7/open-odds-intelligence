@@ -523,7 +523,7 @@ def test_auth_entry_pages_are_no_store_and_share_the_secure_auth_shell(
     assert "'unsafe-inline'" not in csp.split("script-src", 1)[1].split(";", 1)[0]
     assert '<script nonce="' in response.text
     assert "innerHTML" not in response.text
-    assert "Open Odds Intelligence" in response.text
+    assert "Odds Intelligence" in response.text
     assert "__Host-ooi_csrf" in response.text
 
 
@@ -745,7 +745,7 @@ def test_admin_console_is_private_no_store_and_separate_from_subscriber_access(t
 
     response = harness.client.get("/admin")
     assert response.status_code == 200
-    assert "Open Odds Intelligence Admin" in response.text
+    assert "Odds Intelligence Admin" in response.text
     assert "System Configuration" in response.text
     assert 'id="entitlement-reason"' in response.text
     assert "reason_code:reasonCode" in response.text

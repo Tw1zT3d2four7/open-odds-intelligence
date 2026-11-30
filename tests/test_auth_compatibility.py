@@ -12,7 +12,7 @@ def test_legacy_basic_auth_unconfigured_mode_preserves_existing_open_behavior(mo
     client = TestClient(main.app)
     response = client.get("/")
     assert response.status_code == 200
-    assert "Open Odds Intelligence" in response.text
+    assert "Odds Intelligence" in response.text
     assert client.get("/auth/csrf").status_code == 404
     for path in (
         "/login", "/register", "/admin/login", "/forgot-password",
@@ -95,7 +95,7 @@ def test_identity_mode_protects_product_routes_and_exposes_only_staged_auth_page
         page = client.get(path)
         assert page.status_code == 200
         assert page.headers["cache-control"] == "no-store"
-        assert "Open Odds Intelligence" in page.text
+        assert "Odds Intelligence" in page.text
 
     health = client.get("/api/health")
     assert health.status_code == 200
