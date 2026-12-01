@@ -54,3 +54,11 @@ def test_admin_provider_task_panel_shows_core_odds_quota_metering():
     assert "providerCoverage.quota" in html
     assert "quota.actual_cost" in html
     assert "quota.estimated_maximum" in html
+
+
+
+def test_latest_quota_meter_is_labeled_as_one_account_not_provider_wide():
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert "Latest "+'"+quotaProvider+" response' in html
+    assert "quotaKey" in html
+    assert "(other accounts shown below)" in html

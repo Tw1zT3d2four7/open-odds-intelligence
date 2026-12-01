@@ -285,3 +285,19 @@ def test_service_treats_each_ungrouped_api_key_as_an_independent_account(
         }
         assert len(groups) == 2, provider_name
         assert all(group.startswith("account-") for group in groups), provider_name
+
+
+
+def test_service_status_identifies_the_account_behind_latest_quota_meter(tmp_path):
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    database = OddsDatabase(tmp_path / "quota-source-status.sqlite3")
+    service = OddsService(database=database)
+    database.set_state("provider_usage_provider", "therundown")
+    database.set_state("provider_usage_key_fingerprint", "a1b2c3d4e5f6")
+
+    status = service.status()
+
+    assert status["provider_usage_provider"] == "therundown"
+    assert status["provider_usage_key_id"] == "a1b2c3d4e5f6"
