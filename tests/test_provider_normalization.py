@@ -49,6 +49,7 @@ def test_provider_preserves_key_and_captures_quota_headers(monkeypatch):
         "requests_remaining": "97",
         "requests_used": "3",
         "requests_last": "1",
+        "requests_cost_total": 1,
     }
 
 

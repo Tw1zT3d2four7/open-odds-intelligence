@@ -100,6 +100,8 @@ headers.
   rows. No preflight number is invented; the adapter records `X-Datapoints`
   from each response. See the [official quickstart and billing explanation](https://therundown.io/docs/quickstart).
 
+Adapter usage snapshots now retain cumulative response costs across all requests made by one provider instance during a sport refresh. This prevents multi-request adapters (notably TheRundown schedule + odds and event-by-event player props) from reporting only the final response's charge. The per-response header remains available alongside the cumulative total; when a cost header is missing, no zero-cost request is invented.
+
 These estimates are not yet a substitute for the full marginal-coverage
 planner. They provide a tested, explainable cost layer for the next integration
 step; provider-reported actual usage always takes precedence.

@@ -1,6 +1,4 @@
-import json
-
-from app.providers import oddize, the_odds_api, therundown
+from app.providers import oddize
 from app.providers.oddize import OddizeProvider
 from app.providers.the_odds_api import TheOddsAPIProvider
 from app.providers.therundown import TheRundownProvider
