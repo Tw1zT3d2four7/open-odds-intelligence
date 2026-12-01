@@ -1027,12 +1027,20 @@ class OddsService:
                         alt_floor = alt_floors.get(
                             lease.account_group, alt_floors.get("default", {})
                         )
+                        try:
+                            alt_remaining = (
+                                int(provider.usage.get("credits_remaining"))
+                                if provider.usage.get("credits_remaining") is not None
+                                else None
+                            )
+                        except (TypeError, ValueError, OverflowError):
+                            alt_remaining = None
                         alt_plan = plan_requests(
                             "alternate_lines", sport_key, [RequestCandidate(
                                 provider=provider_name,
                                 quota_unit="credits",
                                 estimated_cost=alt_estimate.maximum,
-                                remaining=provider.usage.get("credits_remaining"),
+                                remaining=alt_remaining,
                                 reserve=int(alt_floor.get("credits_remaining", 0) or 0),
                                 marginal_coverage=alt_event_count * 2,
                                 priority=0,
