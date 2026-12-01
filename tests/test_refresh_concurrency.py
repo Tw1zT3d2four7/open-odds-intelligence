@@ -13,7 +13,7 @@ def test_manual_odds_refresh_is_skipped_while_provider_request_is_in_flight(tmp_
 
     class FakeProvider:
         name = "fake"
-        usage = {}
+        usage = {"requests_remaining": "100", "requests_used": "0"}
 
         def __init__(self, *args, **kwargs):
             pass
@@ -147,6 +147,9 @@ def test_player_props_cooldown_survives_service_restart(tmp_path, monkeypatch):
 
     database_path = tmp_path / "player-props-cooldown.sqlite3"
     first_service = OddsService(OddsDatabase(database_path))
+    pool = first_service._provider_key_pools["the_odds_api"]
+    key_status = pool.status()["keys"][0]
+    pool.restore_usage(key_status["key_id"], FakeProvider.usage)
     assert first_service.refresh()["ok"] is True
     assert calls == ["basketball_nba"]
 
@@ -647,6 +650,9 @@ def test_oddize_is_manual_only_and_adds_credit_limited_player_props(tmp_path, mo
 
     database = OddsDatabase(tmp_path / "oddize-manual.sqlite3")
     service = OddsService(database)
+    pool = service._provider_key_pools["oddize"]
+    key_status = pool.status()["keys"][0]
+    pool.restore_usage(key_status["key_id"], FakeOddize.usage)
     assert service.auto_refresh_provider_names() == []
 
     result = service.refresh()
