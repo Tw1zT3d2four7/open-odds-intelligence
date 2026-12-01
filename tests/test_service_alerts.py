@@ -423,7 +423,7 @@ def test_discord_final_score_sync_cools_down_each_independent_rundown_account(tm
     result = service.sync_simulation_results()
     assert result["ok"] is False
     assert calls == ["Rundown-Key-Two", "Rundown-Key-One"]
-    assert "all configured keys are unavailable" in result["error"]
+    assert "all eligible configured keys are unavailable" in result["error"]
     key_statuses = service._provider_key_pools["therundown"].status()["keys"]
     assert {item["status"] for item in key_statuses} == {"quota_cooldown"}
     assert len({item["account_group"] for item in key_statuses}) == 2
