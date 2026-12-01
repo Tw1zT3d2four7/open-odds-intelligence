@@ -1251,6 +1251,45 @@ def administrator_overview(
             "stored_bookmakers": max(0, int(status.get("stored_bookmakers") or 0)),
             "sports": freshness,
             "provider_accounts": provider_accounts,
+            "provider_decisions": [
+                {
+                    "sport": str(sport)[:80],
+                    "task": str(task)[:40],
+                    "candidates": list(decision.get("candidates") or [])[:12],
+                    "selected": decision.get("selected"),
+                    "reason": str(decision.get("reason") or "")[:400],
+                    "planner": {
+                        "selected": [
+                            {
+                                "provider": item.get("provider"),
+                                "account_group": item.get("account_group"),
+                                "quota_unit": item.get("quota_unit"),
+                                "estimated_cost": item.get("estimated_cost"),
+                                "remaining": item.get("remaining"),
+                                "reserve": item.get("reserve"),
+                                "marginal_coverage": item.get("marginal_coverage"),
+                                "coverage_per_quota_fraction": item.get("coverage_per_quota_fraction"),
+                                "reason": str(item.get("reason") or "")[:300],
+                            }
+                            for item in ((decision.get("planner") or {}).get("selected") or [])[:4]
+                            if isinstance(item, dict)
+                        ],
+                        "rejected": [
+                            {
+                                "provider": item.get("provider"),
+                                "account_group": item.get("account_group"),
+                                "reason": str(item.get("reason") or "")[:300],
+                            }
+                            for item in ((decision.get("planner") or {}).get("rejected") or [])[:8]
+                            if isinstance(item, dict)
+                        ],
+                    },
+                }
+                for sport, sport_result in (status.get("provider_coverage") or {}).items()
+                if isinstance(sport_result, dict)
+                for task, decision in (sport_result.get("provider_decisions") or {}).items()
+                if isinstance(decision, dict)
+            ][:100],
             "premium_provider_polling_enabled": bool(status.get("premium_provider_polling_enabled")),
             "alerts": {
                 "enabled": bool(status.get("alerts_enabled")),
