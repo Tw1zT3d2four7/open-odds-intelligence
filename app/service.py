@@ -795,15 +795,23 @@ class OddsService:
                 if candidate_provider == "oddize":
                     quota_unit = "credits"
                     remaining_field = "credits_remaining"
-                    estimated_cost = 2 * config.ODDIZE_PROP_TYPES_PER_REFRESH
+                    estimate = estimate_quota_cost(
+                        candidate_provider, "player_props",
+                        prop_types=config.ODDIZE_PROP_TYPES_PER_REFRESH,
+                    )
+                    estimated_cost = estimate.maximum
                     coverage_units = min(props_max_events, 10) * config.ODDIZE_PROP_TYPES_PER_REFRESH
                 elif candidate_provider == "the_odds_api":
                     quota_unit = "requests"
                     remaining_field = "requests_remaining"
-                    estimated_cost = (
-                        props_market_count * len(config.ODDS_REGIONS.split(","))
-                        * config.PLAYER_PROPS_MAX_EVENTS
+                    estimate = estimate_quota_cost(
+                        candidate_provider, "player_props",
+                        markets=config.PLAYER_PROPS_MARKETS,
+                        regions=config.ODDS_REGIONS,
+                        bookmakers=config.ODDS_BOOKMAKERS,
+                        events=config.PLAYER_PROPS_MAX_EVENTS,
                     )
+                    estimated_cost = estimate.maximum
                     coverage_units = props_market_count * config.PLAYER_PROPS_MAX_EVENTS
                 else:
                     continue
