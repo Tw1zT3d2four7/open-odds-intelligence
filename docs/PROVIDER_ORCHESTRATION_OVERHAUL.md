@@ -102,6 +102,13 @@ headers.
 
 Adapter usage snapshots now retain cumulative response costs across all requests made by one provider instance during a sport refresh. This prevents multi-request adapters (notably TheRundown schedule + odds and event-by-event player props) from reporting only the final response's charge. The per-response header remains available alongside the cumulative total; when a cost header is missing, no zero-cost request is invented.
 
+Successful optional player-props and alternate-line tasks also retain per-task
+quota deltas in the admin provider diagnostics. These are calculated from the
+cumulative meter before and after that task, using the provider's native unit;
+The Odds API props estimate remains a returned-market upper bound unless
+per-response headers provide the actual total. Failed or unmetered calls are
+not mislabeled as zero-cost.
+
 These estimates are not yet a substitute for the full marginal-coverage
 planner. They provide a tested, explainable cost layer for the next integration
 step; provider-reported actual usage always takes precedence.

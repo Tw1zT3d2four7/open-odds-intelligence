@@ -15,7 +15,7 @@ from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
 from .providers.capabilities import capable_providers, provider_task_decision
-from .providers.quota_costs import estimate_quota_cost, usage_cost_total
+from .providers.quota_costs import estimate_quota_cost, usage_cost_total, usage_cost_delta
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -783,6 +783,26 @@ class OddsService:
                 "scores": score_decision,
                 "posted_market_limits": limits_decision,
             }
+            task_quota_usage = {}
+
+            def record_task_quota(provider_name, task_name, before_usage, provider, **estimate_args):
+                actual_cost = usage_cost_delta(
+                    provider_name, before_usage, getattr(provider, "usage", {}) or {}
+                )
+                estimate = estimate_quota_cost(
+                    provider_name, task_name,
+                    observed_cost=actual_cost,
+                    **estimate_args,
+                )
+                return {
+                    "unit": estimate.unit,
+                    "estimated_minimum": estimate.minimum,
+                    "estimated_maximum": estimate.maximum,
+                    "actual_cost": actual_cost,
+                    "confidence": estimate.confidence,
+                    "basis": estimate.basis,
+                }
+
             for provider_name in provider_names:
                 if provider_name not in capable_providers(
                     "odds", sport_key, active_providers=[provider_name]
@@ -816,6 +836,7 @@ class OddsService:
                             prop_cursor = int(self.db.get_state(cursor_key) or 0)
                         except (TypeError, ValueError):
                             prop_cursor = 0
+                        props_usage_before = dict(provider.usage)
                         try:
                             oddize_props = provider.fetch_props(
                                 sport_key, events,
@@ -849,6 +870,13 @@ class OddsService:
                                 "prop_types_requested": [], "props_added": 0,
                                 "reason": str(props_error),
                             }
+                        if oddize_props and oddize_props.get("prop_types_requested"):
+                            task_quota_usage.setdefault(provider_name, {})["player_props"] = (
+                                record_task_quota(
+                                    provider_name, "player_props", props_usage_before, provider,
+                                    prop_types=len(oddize_props.get("prop_types_requested") or []),
+                                )
+                            )
                     if (events and provider_name == "oddize" and config.ODDIZE_ALTS_ENABLED
                             and not oddize_quota_blocked
                             and provider_name in capable_providers(
@@ -857,6 +885,7 @@ class OddsService:
                                 provider_name, "alternate_lines", sport_key,
                                 config.ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS,
                             )):
+                        alt_usage_before = dict(provider.usage)
                         try:
                             oddize_alts = provider.fetch_alternate_lines(
                                 sport_key, events,
@@ -881,6 +910,14 @@ class OddsService:
                             provider_errors.append(
                                 f"{sport_key} / {provider_name} alternate lines: {alt_error}"
                             )
+                        if oddize_alts and oddize_alts.get("events_requested"):
+                            task_quota_usage.setdefault(provider_name, {})["alternate_lines"] = (
+                                record_task_quota(
+                                    provider_name, "alternate_lines", alt_usage_before, provider,
+                                    events=int(oddize_alts.get("events_requested") or 0),
+                                    alternate_types=2,
+                                )
+                            )
                     if (events and config.PLAYER_PROPS_ENABLED
                             and sport_key == config.PLAYER_PROPS_SPORT
                             and provider_name == props_provider == "the_odds_api"
@@ -896,6 +933,7 @@ class OddsService:
                         if due:
                             self._player_props_last_attempt = now
                             self.db.set_state("player_props_last_attempt", now.isoformat())
+                            props_usage_before = dict(provider.usage)
                             try:
                                 self._player_props_status = provider.fetch_player_props(
                                     sport_key, events, config.PLAYER_PROPS_MARKETS,
@@ -928,6 +966,19 @@ class OddsService:
                                 )
                                 self._remember_provider_usage(
                                     provider.usage, provider_name, lease.fingerprint
+                                )
+                            props_requests = int(
+                                (self._player_props_status or {}).get("events_requested") or 0
+                            )
+                            if props_requests > 0:
+                                task_quota_usage.setdefault(provider_name, {})["player_props"] = (
+                                    record_task_quota(
+                                        provider_name, "player_props", props_usage_before, provider,
+                                        markets=config.PLAYER_PROPS_MARKETS,
+                                        regions=config.ODDS_REGIONS,
+                                        bookmakers=config.ODDS_BOOKMAKERS,
+                                        events=props_requests,
+                                    )
                                 )
                         else:
                             remaining = max(
@@ -1024,6 +1075,7 @@ class OddsService:
                     "providers_succeeded": [],
                     "provider_decisions": provider_decisions,
                     "provider_errors": list(provider_errors),
+                    "task_quota_usage": task_quota_usage,
                     "events": 0,
                 }
                 continue
@@ -1152,6 +1204,7 @@ class OddsService:
                 "providers_skipped_unconfigured": skipped_unconfigured,
                 "provider_coverage": snapshot_coverage,
                 "provider_decisions": provider_decisions,
+                "task_quota_usage": task_quota_usage,
                 "events": len(events),
             }
 

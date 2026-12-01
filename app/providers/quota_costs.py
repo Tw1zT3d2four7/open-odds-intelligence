@@ -143,3 +143,21 @@ def usage_cost_total(provider: str, usage: dict | None) -> int | None:
         except (TypeError, ValueError, OverflowError):
             continue
     return None
+
+
+
+def usage_cost_delta(provider: str, before: dict | None, after: dict | None) -> int | None:
+    """Return a per-task cost delta only when the latest response supplied a cost header."""
+    last_cost_key = {
+        "therundown": "datapoints_total",
+        "the_odds_api": "requests_last",
+        "oddize": "credits_cost",
+        "oddslink": "requests_last",
+    }.get(provider)
+    if not last_cost_key or (after or {}).get(last_cost_key) is None:
+        return None
+    after_total = usage_cost_total(provider, after)
+    if after_total is None:
+        return None
+    before_total = usage_cost_total(provider, before)
+    return max(0, after_total - (before_total or 0))

@@ -1,4 +1,4 @@
-from app.providers.quota_costs import estimate_quota_cost, usage_cost_total
+from app.providers.quota_costs import estimate_quota_cost, usage_cost_total, usage_cost_delta
 
 
 def test_the_odds_api_cost_is_bounded_by_unique_markets_and_regions():
@@ -77,3 +77,16 @@ def test_usage_cost_total_prefers_cumulative_provider_metering():
 def test_usage_cost_total_falls_back_to_last_response_and_unknown_stays_unknown():
     assert usage_cost_total("oddslink", {"requests_last": "1"}) == 1
     assert usage_cost_total("therundown", {}) is None
+
+
+
+def test_usage_cost_delta_counts_only_costs_since_the_task_started():
+    before = {"credits_cost_total": 5, "credits_cost": 2}
+    after = {"credits_cost_total": 11, "credits_cost": 2}
+    assert usage_cost_delta("oddize", before, after) == 6
+
+
+def test_usage_cost_delta_is_unknown_when_latest_response_has_no_cost_header():
+    before = {"requests_cost_total": 4, "requests_last": "2"}
+    after = {"requests_cost_total": 4, "requests_last": None}
+    assert usage_cost_delta("the_odds_api", before, after) is None
