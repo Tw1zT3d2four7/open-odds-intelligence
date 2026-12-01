@@ -107,8 +107,10 @@ def provider_task_decision(task: str, sport: str | None = None,
         task, sport, active_providers=active, available_providers=available
     )
     preference = _TASK_PREFERENCE.get(task, ())
-    if selected is None:
-        reason = "No capable provider currently has an available eligible account."
+    if selected is None and not candidates:
+        reason = "No active provider implements this task for the requested sport."
+    elif selected is None:
+        reason = "Capable providers exist, but none has an available account eligible for polling."
     elif preference and selected == preference[0]:
         reason = f"Selected preferred provider {selected} for its task-specific endpoint strategy."
     elif preference and preference[0] in candidates and preference[0] not in available:
