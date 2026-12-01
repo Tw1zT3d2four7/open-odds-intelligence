@@ -865,7 +865,7 @@ footer,.foot{color:#899794!important}
             choice.provider + " · " + choice.marginal_coverage + " coverage / " +
             choice.estimated_cost + " " + choice.quota_unit +
             " (remaining " + choice.remaining + ", reserve " + choice.reserve + ")"
-          ).join(" | ") || "No request selected";
+          ).join(" | ") || (item.planner_applied ? "Held by quota planner" : "Capability routing · no alternative provider");
           const heldText = rejected.map(choice =>
             choice.provider + (choice.account_group ? " [" + choice.account_group + "]" : "") +
             ": " + choice.reason
