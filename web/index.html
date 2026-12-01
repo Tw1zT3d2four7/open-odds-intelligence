@@ -187,12 +187,12 @@ footer,.foot{color:#899794!important}
 .metric-cards .metric-copy .value{margin-top:5px!important;font-size:30px!important;line-height:1.05!important;font-weight:850!important;color:#f6faf7!important}
 @media(max-width:620px){.metric-cards .metric-card{gap:14px!important;padding:15px!important}.metric-cards .metric-icon{width:34px!important;height:34px!important;flex-basis:34px!important}}
 
-</style></head><body class="subscriber-workspace">
+.provider-decisions{display:grid;gap:9px;margin-top:14px}.provider-decisions h3{margin:4px 0;font-size:15px;color:var(--text)}.provider-decision{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(15,20,21,.32)}.provider-decision-head{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.provider-decision small{display:block;color:var(--muted);margin-top:5px;line-height:1.4}</style></head><body class="subscriber-workspace">
 <header><div><img class="brand-logo" src="/logo.svg" alt="Odds Intelligence"></div><div class="header-actions"><a class="account-link" id="accountLink" href="/account">Account settings <span aria-hidden="true">↗</span></a><button class="signout-link" id="workspaceSignOut" type="button">Sign out</button></div></header>
 <main>
 <div class="bar"><select id="sport"><option value="">All configured sports</option></select><button class="primary" id="refresh">Refresh odds</button><button id="reload">Reload view</button><span class="pill" id="updated">Waiting for data</span></div>
 <div class="notice" id="notice">Checking provider status…</div>
-<section class="panel" id="providerPanel"><div class="bar"><div><h2>Provider connections &amp; free-tier quotas</h2><small id="providerSummary">Loading configured providers…</small></div></div><div class="provider-grid" id="providerGrid"><div class="muted">Loading provider keys…</div></div></section>
+<section class="panel" id="providerPanel"><div class="bar"><div><h2>Provider connections &amp; free-tier quotas</h2><small id="providerSummary">Loading configured providers…</small></div></div><div class="provider-grid" id="providerGrid"><div class="muted">Loading provider keys…</div></div><div class="provider-decisions" id="providerDecisionSummary" aria-live="polite"></div></section>
 <section class="cards metric-cards">
 <div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M3 27h9l6-13 7 24 7-17 4 6h9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="metric-copy"><small>EVENTS WITH QUOTES</small><div class="value" id="events">—</div></div></div>
 <div class="card metric-card"><svg class="metric-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="m24 4 20 11-20 11L4 15 24 4Zm-17 19 17 9 17-9M7 33l17 10 17-10" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg><div class="metric-copy"><small>SPORTSBOOKS</small><div class="value" id="books">—</div></div></div>
@@ -339,6 +339,23 @@ function renderProviderStatus(health){
   return '<div class="provider-card"><div class="provider-head"><strong>'+escapeHtml(labels[name]||name)+'</strong><span class="pill '+stateClass+'">'+state+'</span></div>'+(rows||'<small class="muted">Add this provider key in the environment file to enable it.</small>')+coverageHtml+'</div>';
  }).join("");
  $("providerGrid").innerHTML=cards||'<div class="muted">No provider information is available.</div>';
+ const taskLabels={odds:"Main odds",player_props:"Player props",alternate_lines:"Alternate lines",scores:"Scores",posted_market_limits:"Posted market limits"};
+ const decisionRows=[];
+ Object.entries(coverage).forEach(([sport,sportData])=>{
+  const decisions=sportData.provider_decisions||{};
+  Object.entries(decisions).forEach(([task,decision])=>{
+   const chosen=Array.isArray(decision.selected)?decision.selected:(decision.selected?[decision.selected]:[]);
+   const selectedText=chosen.map(name=>labels[name]||name).join(", ")||"None currently available";
+   const accounts=Object.entries(decision.available_account_groups||{}).map(([name,groups])=>(labels[name]||name)+": "+(groups||[]).join(", ")).join(" · ")||"No eligible account currently available";
+   const quotaLines=Object.entries(sportData.task_quota_usage||{}).flatMap(([name,tasks])=>Object.entries(tasks||{}).filter(([taskName])=>taskName===task).map(([,usage])=>{
+    const value=usage.actual_cost!==null&&usage.actual_cost!==undefined?usage.actual_cost:usage.estimated_maximum;
+    const kind=usage.actual_cost!==null&&usage.actual_cost!==undefined?"actual":"estimated max";
+    return (labels[name]||name)+": "+(value===null||value===undefined?"unknown":value)+" "+(usage.unit||"units")+" ("+kind+")";
+   }));
+   decisionRows.push('<div class="provider-decision"><div class="provider-decision-head"><strong>'+escapeHtml(sport)+' · '+escapeHtml(taskLabels[task]||task)+'</strong><span class="pill '+(chosen.length?"good":"warn")+'">Selected: '+escapeHtml(selectedText)+'</span></div><small>Available accounts: '+escapeHtml(accounts)+'</small><small>Reason: '+escapeHtml(decision.reason||"No decision reason recorded.")+'</small>'+(quotaLines.length?'<small>Quota: '+escapeHtml(quotaLines.join(" · "))+'</small>':"")+'</div>');
+  });
+ });
+ $("providerDecisionSummary").innerHTML=decisionRows.length?'<h3>Provider task routing &amp; quota usage</h3>'+decisionRows.join(""):'<small class="muted">Task routing appears after the first successful refresh.</small>';
 }
 async function load(){
  const apiFailures=[];

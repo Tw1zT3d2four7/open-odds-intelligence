@@ -34,3 +34,14 @@ def test_private_admin_overview_renders_account_group_quota_telemetry():
     assert "quota_floor_triggered" in html
     assert "quota_floors" in html
     assert "premium_provider_polling_enabled" in html
+
+
+
+def test_admin_workspace_renders_task_decisions_and_task_quota_costs():
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert 'id="providerDecisionSummary"' in html
+    assert "sportData.provider_decisions" in html
+    assert "sportData.task_quota_usage" in html
+    assert "available_account_groups" in html
+    assert 'if(isAdminWorkspace)renderProviderStatus(health)' in html
+    assert "body.subscriber-workspace #providerPanel" in html
