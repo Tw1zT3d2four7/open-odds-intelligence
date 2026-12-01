@@ -783,11 +783,7 @@ class OddsService:
             # remaining allowance, never raw credits vs requests. Unknown
             # balances/costs are held rather than guessed.
             props_plan_candidates = []
-            props_max_events = (
-                config.ODDIZE_ALT_EVENTS_PER_REFRESH
-                if config.ODDIZE_ALT_EVENTS_PER_REFRESH > 0
-                else config.PLAYER_PROPS_MAX_EVENTS
-            )
+            props_max_events = config.PLAYER_PROPS_MAX_EVENTS
             props_market_count = len([
                 item for item in config.PLAYER_PROPS_MARKETS.split(",")
                 if item.strip()
