@@ -1257,6 +1257,7 @@ def administrator_overview(
                     "task": str(task)[:40],
                     "candidates": list(decision.get("candidates") or [])[:12],
                     "selected": decision.get("selected"),
+                    "planner_applied": isinstance(decision.get("planner"), dict),
                     "reason": str(decision.get("reason") or "")[:400],
                     "planner": {
                         "selected": [
