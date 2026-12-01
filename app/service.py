@@ -14,7 +14,7 @@ from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys
 from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
-from .providers.capabilities import capable_providers, select_preferred_provider, provider_task_decision
+from .providers.capabilities import capable_providers, provider_task_decision
 from .providers.quota_costs import estimate_quota_cost
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
@@ -707,38 +707,48 @@ class OddsService:
                     and sport_key == config.PLAYER_PROPS_SPORT
                     and "the_odds_api" in provider_names):
                 props_candidates.append("the_odds_api")
-            def available_for_task(task, active):
+            def available_account_groups_for_task(task, active):
                 candidates = capable_providers(
                     task, sport_key, active_providers=active
                 )
-                available = []
+                result = {}
                 for candidate in candidates:
                     candidate_pool = self._provider_key_pools.get(candidate)
                     eligible_groups = self._eligible_provider_account_groups(candidate)
-                    if candidate_pool and any(
-                        item.get("status") == "available"
-                        and item.get("account_group") in eligible_groups
+                    if not candidate_pool:
+                        continue
+                    groups = sorted({
+                        item.get("account_group")
                         for item in candidate_pool.status().get("keys", [])
-                    ):
-                        available.append(candidate)
-                return available
+                        if item.get("status") == "available"
+                        and item.get("account_group") in eligible_groups
+                    })
+                    if groups:
+                        result[candidate] = groups
+                return result
 
-            props_available = available_for_task("player_props", props_candidates)
+            props_account_groups = available_account_groups_for_task(
+                "player_props", props_candidates
+            )
+            props_available = list(props_account_groups)
             props_decision = provider_task_decision(
                 "player_props", sport_key,
                 active_providers=props_candidates,
                 available_providers=props_available,
+                available_account_groups=props_account_groups,
             )
             props_provider = props_decision["selected"]
             odds_candidates = capable_providers(
                 "odds", sport_key, active_providers=provider_names
             )
-            odds_available = available_for_task("odds", provider_names)
+            odds_account_groups = available_account_groups_for_task("odds", provider_names)
+            odds_available = list(odds_account_groups)
             odds_decision = {
                 "task": "odds",
                 "sport": sport_key,
                 "candidates": odds_candidates,
                 "available": odds_available,
+                "available_account_groups": odds_account_groups,
                 "selected": odds_available,
                 "reason": (
                     "Query each eligible, available odds source once because sources add "
@@ -751,17 +761,20 @@ class OddsService:
             alt_decision = provider_task_decision(
                 "alternate_lines", sport_key,
                 active_providers=alt_active,
-                available_providers=available_for_task("alternate_lines", alt_active),
+                available_providers=list(available_account_groups_for_task("alternate_lines", alt_active)),
+                available_account_groups=available_account_groups_for_task("alternate_lines", alt_active),
             )
             score_decision = provider_task_decision(
                 "scores", sport_key,
                 active_providers=provider_names,
-                available_providers=available_for_task("scores", provider_names),
+                available_providers=list(available_account_groups_for_task("scores", provider_names)),
+                available_account_groups=available_account_groups_for_task("scores", provider_names),
             )
             limits_decision = provider_task_decision(
                 "posted_market_limits", sport_key,
                 active_providers=provider_names,
-                available_providers=available_for_task("posted_market_limits", provider_names),
+                available_providers=list(available_account_groups_for_task("posted_market_limits", provider_names)),
+                available_account_groups=available_account_groups_for_task("posted_market_limits", provider_names),
             )
             provider_decisions = {
                 "odds": odds_decision,

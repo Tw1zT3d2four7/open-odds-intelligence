@@ -47,8 +47,9 @@ A provider may be selected for one task and not another. The planner must not tr
 
 Each sport refresh persists an admin-side `provider_decisions` record for
 core odds, player props, alternate lines, scores, and posted market limits. It
-shows capable candidates, currently available eligible accounts, selected
-provider(s), and the reason. Core odds queries each eligible available source
+shows capable candidates, currently available eligible account groups,
+selected provider(s), and the reason. Only non-secret account-group labels are
+recorded; API keys and credential fingerprints are never included. Core odds queries each eligible available source
 once because sources add complementary sportsbook coverage; specialized tasks
 use task-specific preference and fallback rules. The subscriber-safe status
 projection omits these operational diagnostics.

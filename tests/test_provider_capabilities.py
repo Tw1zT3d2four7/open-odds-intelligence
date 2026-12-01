@@ -110,3 +110,20 @@ def test_empty_active_provider_list_does_not_expand_to_every_provider():
     )
     assert decision["candidates"] == []
     assert decision["selected"] is None
+
+
+
+def test_provider_task_decision_reports_available_account_groups_without_keys():
+    from app.providers.capabilities import provider_task_decision
+
+    decision = provider_task_decision(
+        "player_props", "basketball_nba",
+        active_providers=["oddize", "the_odds_api"],
+        available_providers=["oddize"],
+        available_account_groups={"oddize": ["account-a", "account-b"]},
+    )
+    assert decision["selected"] == "oddize"
+    assert decision["available_account_groups"] == {
+        "oddize": ["account-a", "account-b"]
+    }
+    assert "api_key" not in repr(decision).lower()

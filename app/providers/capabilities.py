@@ -93,7 +93,8 @@ def select_preferred_provider(task: str, sport: str | None = None,
 
 
 def provider_task_decision(task: str, sport: str | None = None,
-                           active_providers=None, available_providers=None) -> dict:
+                           active_providers=None, available_providers=None,
+                           available_account_groups=None) -> dict:
     """Return a serializable, explainable provider choice for one task/sport."""
     active = list(PROVIDER_CAPABILITIES) if active_providers is None else list(active_providers)
     candidates = capable_providers(task, sport, active_providers=active)
@@ -121,6 +122,11 @@ def provider_task_decision(task: str, sport: str | None = None,
         "sport": sport,
         "candidates": candidates,
         "available": available,
+        "available_account_groups": {
+            name: sorted(set(groups))
+            for name, groups in (available_account_groups or {}).items()
+            if name in available
+        },
         "selected": selected,
         "reason": reason,
     }
