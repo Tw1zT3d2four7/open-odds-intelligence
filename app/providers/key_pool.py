@@ -60,10 +60,16 @@ def parse_api_key_entries(*values: str | None) -> list[tuple[str, str]]:
 
 
 class NoAvailableKeys(RuntimeError):
-    def __init__(self, provider: str, next_available_in: float | None = None):
+    def __init__(
+        self, provider: str, next_available_in: float | None = None,
+        eligible_only: bool = False,
+    ):
         self.provider = provider
         self.next_available_in = next_available_in
-        detail = "all configured keys are unavailable"
+        detail = (
+            "all eligible configured keys are unavailable"
+            if eligible_only else "all configured keys are unavailable"
+        )
         if next_available_in is not None:
             detail += f" (next retry in {max(0, int(next_available_in))} seconds)"
         super().__init__(f"{provider}: {detail}")
