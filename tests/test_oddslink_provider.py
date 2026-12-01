@@ -160,6 +160,7 @@ def test_oddslink_aggregate_tennis_call_is_shared_by_atp_and_wta(monkeypatch):
     monkeypatch.setattr(oddslink, "urlopen", fake_urlopen)
     monkeypatch.setattr(OddsLinkProvider, "_pace", lambda self: None)
     OddsLinkProvider._tennis_cache_payload = None
+    OddsLinkProvider._tennis_cache_key_fingerprint = None
     OddsLinkProvider._tennis_cache_at = 0.0
 
     atp = OddsLinkProvider("Key").fetch_odds("tennis_atp")
@@ -171,3 +172,56 @@ def test_oddslink_aggregate_tennis_call_is_shared_by_atp_and_wta(monkeypatch):
     assert wta[0]["away_team"] == "Player D"
     assert sum("/sports/tennis/odds" in url for url in calls) == 1
     assert sum("/account/usage" in url for url in calls) == 1
+
+
+
+def test_oddslink_tennis_cache_never_crosses_independent_api_accounts(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        headers = {"x-requests-remaining": "999", "x-requests-last": "1"}
+
+        def __init__(self, payload):
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(self.payload).encode()
+
+    def fake_urlopen(request, timeout):
+        calls.append((request.full_url, dict(request.header_items())))
+        if "/account/usage" in request.full_url:
+            return FakeResponse({
+                "plan": "free", "requests_allowance": 1000,
+                "requests_used_this_period": 0,
+                "period_resets_at": "2026-12-01T00:00:00.000Z",
+            })
+        return FakeResponse([
+            {"id": "tennis-event", "commence_time": "2026-11-23T12:00:00Z",
+             "home_team": "Player A", "away_team": "Player B",
+             "tournament": {"key": "tennis_atp_beijing"}, "bookmakers": []},
+        ])
+
+    monkeypatch.setattr(oddslink, "urlopen", fake_urlopen)
+    monkeypatch.setattr(OddsLinkProvider, "_pace", lambda self: None)
+    OddsLinkProvider._tennis_cache_payload = None
+    OddsLinkProvider._tennis_cache_key_fingerprint = None
+    OddsLinkProvider._tennis_cache_at = 0.0
+
+    OddsLinkProvider("Independent-Key-One").fetch_odds("tennis_atp")
+    OddsLinkProvider("Independent-Key-Two").fetch_odds("tennis_wta")
+
+    priced_calls = [
+        (url, headers) for url, headers in calls
+        if "/sports/tennis/odds" in url
+    ]
+    usage_calls = [url for url, _ in calls if "/account/usage" in url]
+    assert len(priced_calls) == 2
+    assert len(usage_calls) == 2
+    assert priced_calls[0][1]["X-api-key"] == "Independent-Key-One"
+    assert priced_calls[1][1]["X-api-key"] == "Independent-Key-Two"
