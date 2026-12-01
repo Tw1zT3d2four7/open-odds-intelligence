@@ -63,6 +63,36 @@ Treat results as a distinct task with its own provider capability and quota budg
 
 Admin diagnostics must expose provider/account/task/sport status, last attempt, last success, next due, request count, estimated and actual quota cost, coverage added, and precise failure reason. Subscriber-facing diagnostics remain hidden.
 
+
+### Verified quota cost models
+
+The cost model lives in `app/providers/quota_costs.py` and deliberately keeps
+native units separate. It returns bounded estimates only where endpoint pricing
+is documented; otherwise it fails closed and waits for authoritative response
+headers.
+
+- **The Odds API:** featured odds are billed by unique returned markets ×
+  regions; explicit bookmaker lists count in groups of ten. Event-odds props
+  are event-by-event and use the same returned-market × region rule. Empty
+  responses are free. Preflight estimates are upper bounds, not assumed actual
+  charges. See the [official v4 usage guide](https://the-odds-api.com/liveapi/guides/v4/).
+- **Oddize:** latest odds = 1 credit; each props request = 2 credits; each
+  alternate-lines event/market request = 2 credits. Metadata and account-usage
+  calls are free. The response `X-Credits-Cost` remains authoritative. See
+  [Oddize endpoint costs](https://oddize.com/odds-api) and its
+  [API reference](https://oddize.com/api/v1/docs).
+- **OddsLink:** odds polling is represented in request units, with the
+  response's `x-requests-last` preferred as the actual charge. Account-usage
+  calls are excluded from the monthly allowance. See the
+  [official usage reference](https://oddslink.app/docs/api-reference/operations/getaccountusageforsession/).
+- **TheRundown:** billed datapoints depend on returned event, score, and price
+  rows. No preflight number is invented; the adapter records `X-Datapoints`
+  from each response. See the [official quickstart and billing explanation](https://therundown.io/docs/quickstart).
+
+These estimates are not yet a substitute for the full marginal-coverage
+planner. They provide a tested, explainable cost layer for the next integration
+step; provider-reported actual usage always takes precedence.
+
 ## Implementation sequence and acceptance gates
 
 1. **Audit (no behavior changes):** map each adapter's endpoints, request parameters, cost accounting, supported coverage, and error mapping against official documentation.
