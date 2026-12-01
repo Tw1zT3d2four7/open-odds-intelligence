@@ -225,3 +225,119 @@ def test_service_startup_scrubs_legacy_provider_usage_secrets(tmp_path, monkeypa
     )
     assert "credits_remaining" in service._provider_usage
     assert service._provider_key_pools["the_odds_api"].status()["keys"][0]["status"] == "quota_cooldown"
+
+
+def test_scheduler_ignores_available_but_ineligible_premium_keys(tmp_path, monkeypatch):
+    from app import config
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    monkeypatch.setattr(config, "ODDS_PROVIDER", "therundown")
+    monkeypatch.setattr(config, "ODDS_PROVIDERS_EXPLICIT", True, raising=False)
+    monkeypatch.setattr(config, "ODDS_PROVIDERS", ["therundown"], raising=False)
+    monkeypatch.setattr(
+        config, "THERUNDOWN_API_KEYS",
+        "free-account|FreeKey,premium-account|PremiumKey",
+    )
+    monkeypatch.setattr(config, "THERUNDOWN_API_KEY", "")
+    monkeypatch.setattr(
+        config, "ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES",
+        {"therundown": {"free-account": "free", "premium-account": "premium"}},
+    )
+    monkeypatch.setattr(config, "ODDS_PREMIUM_PROVIDER_POLLING_ENABLED", False)
+    monkeypatch.setattr(config, "RUNDOWN_REFRESH_INTERVAL_SECONDS", 3600)
+
+    service = OddsService(OddsDatabase(tmp_path / "eligible-scheduler-accounts.sqlite3"))
+    pool = service._provider_key_pools["therundown"]
+    free_lease = pool.acquire(allowed_account_groups={"free-account"})
+    pool.mark_failure(free_lease, status_code=429, retry_after_seconds=3600)
+
+    assert pool.status()["keys"][1]["status"] == "available"
+    assert service.provider_sports_due_for_auto_refresh() == []
+
+
+
+def test_service_treats_each_ungrouped_api_key_as_an_independent_account(
+    tmp_path, monkeypatch
+):
+    from app import config
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    for name, value in {
+        "THERUNDOWN_API_KEYS": "Rundown-One,Rundown-Two",
+        "THERUNDOWN_API_KEY": "",
+        "THE_ODDS_API_KEYS": "Odds-One,Odds-Two",
+        "THE_ODDS_API_KEY": "",
+        "ODDIZE_API_KEYS": "Oddize-One,Oddize-Two",
+        "ODDIZE_API_KEY": "",
+        "ODDSLINK_API_KEYS": "OddsLink-One,OddsLink-Two",
+        "ODDSLINK_API_KEY": "",
+    }.items():
+        monkeypatch.setattr(config, name, value, raising=False)
+
+    service = OddsService(OddsDatabase(tmp_path / "independent-provider-accounts.sqlite3"))
+
+    for provider_name in ("therundown", "the_odds_api", "oddize", "oddslink"):
+        groups = {
+            item["account_group"]
+            for item in service._provider_key_pools[provider_name].status()["keys"]
+        }
+        assert len(groups) == 2, provider_name
+        assert all(group.startswith("account-") for group in groups), provider_name
+
+
+
+def test_service_status_identifies_the_account_behind_latest_quota_meter(tmp_path):
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    database = OddsDatabase(tmp_path / "quota-source-status.sqlite3")
+    service = OddsService(database=database)
+    database.set_state("provider_usage_provider", "therundown")
+    database.set_state("provider_usage_key_fingerprint", "a1b2c3d4e5f6")
+
+    status = service.status()
+
+    assert status["provider_usage_provider"] == "therundown"
+    assert status["provider_usage_key_id"] == "a1b2c3d4e5f6"
+
+
+
+def test_provider_key_status_distinguishes_available_from_eligible(tmp_path, monkeypatch):
+    from app import config
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    monkeypatch.setattr(config, "THERUNDOWN_API_KEYS",
+                        "free-account|FreeKey,premium-account|PremiumKey,unknown-account|UnknownKey")
+    monkeypatch.setattr(config, "THERUNDOWN_API_KEY", "")
+    monkeypatch.setattr(config, "ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES",
+                        {"therundown": {"free-account": "free", "premium-account": "premium"}})
+    monkeypatch.setattr(config, "ODDS_PREMIUM_PROVIDER_POLLING_ENABLED", False)
+
+    service = OddsService(OddsDatabase(tmp_path / "account-eligibility-status.sqlite3"))
+    keys = service.status()["provider_keys"]["therundown"]["keys"]
+    by_group = {item["account_group"]: item for item in keys}
+
+    assert by_group["free-account"]["status"] == "available"
+    assert by_group["free-account"]["eligible_for_polling"] is True
+    assert by_group["premium-account"]["status"] == "available"
+    assert by_group["premium-account"]["eligible_for_polling"] is False
+    assert by_group["unknown-account"]["status"] == "available"
+    assert by_group["unknown-account"]["eligible_for_polling"] is False
+    assert by_group["unknown-account"]["access_class"] == "unclassified"
+
+
+
+def test_key_pool_error_identifies_when_only_eligible_keys_are_unavailable():
+    pool = ProviderKeyPool("therundown", ["free-account|FreeKey", "premium-account|PremiumKey"])
+    lease = pool.acquire(allowed_account_groups={"free-account"})
+    pool.mark_failure(lease, status_code=429, message="quota exceeded")
+    try:
+        pool.acquire(allowed_account_groups={"free-account"})
+    except NoAvailableKeys as exc:
+        assert "all eligible configured keys are unavailable" in str(exc)
+        assert "all configured keys are unavailable" not in str(exc)
+    else:
+        raise AssertionError("Expected eligible account cooldown")

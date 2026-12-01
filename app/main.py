@@ -134,24 +134,59 @@ def _odds_refresh_interval_seconds():
 
 
 async def _automatic_refresh_loop():
-    interval = _odds_refresh_interval_seconds()
+    """Run provider/sport jobs on their persisted cadence with actionable diagnostics."""
+    logger.info(
+        "Odds scheduler started: schedule=%s active_providers=%s sports=%s",
+        service.auto_refresh_schedule(), service.active_provider_names(), len(config.ODDS_SPORTS),
+    )
     while True:
-        # Refresh providers immediately when their independent schedule is due.
-        # Keep provider I/O and SQLite work off the ASGI event loop.
         try:
-            due_providers = await asyncio.to_thread(service.providers_due_for_auto_refresh)
-            if due_providers:
-                result = await asyncio.to_thread(service.refresh, providers=due_providers)
-                succeeded = {
-                    name
-                    for sport_result in (result.get("provider_results") or {}).values()
-                    for name in sport_result.get("providers_succeeded", [])
-                }
-                if succeeded:
-                    await asyncio.to_thread(service.mark_auto_refresh, succeeded)
+            schedule = await asyncio.to_thread(service.auto_refresh_schedule)
+            due_jobs = await asyncio.to_thread(service.provider_sports_due_for_auto_refresh)
+            if not due_jobs:
+                logger.info(
+                    "Odds scheduler tick: no jobs due; schedule=%s configured=%s",
+                    schedule, service.configured,
+                )
+            else:
+                jobs_by_sport = {}
+                for provider_name, sport_key in due_jobs:
+                    jobs_by_sport.setdefault(sport_key, []).append(provider_name)
+                logger.info(
+                    "Odds scheduler tick: due_jobs=%s sports=%s",
+                    len(due_jobs), len(jobs_by_sport),
+                )
+                for sport_key, provider_names in jobs_by_sport.items():
+                    started = asyncio.get_running_loop().time()
+                    logger.info(
+                        "Scheduled odds refresh started: sport=%s providers=%s",
+                        sport_key, provider_names,
+                    )
+                    result = await asyncio.to_thread(
+                        service.refresh, sport=sport_key, providers=provider_names
+                    )
+                    sport_result = (result.get("provider_results") or {}).get(sport_key, {})
+                    succeeded = set(sport_result.get("providers_succeeded", []))
+                    errors = result.get("provider_errors") or []
+                    logger.info(
+                        "Scheduled odds refresh finished: sport=%s providers_succeeded=%s "
+                        "events=%s elapsed_seconds=%.1f partial=%s errors=%s",
+                        sport_key, sorted(succeeded), result.get("events", 0),
+                        asyncio.get_running_loop().time() - started,
+                        result.get("partial", False), errors[:8],
+                    )
+                    for provider_name in provider_names:
+                        if provider_name in succeeded:
+                            await asyncio.to_thread(
+                                service.mark_auto_refresh, [provider_name], sport=sport_key
+                            )
         except Exception as exc:
             service._last_error = f"Unexpected scheduled odds refresh failure: {exc}"
             logger.exception("Scheduled odds refresh failed")
+        interval = _odds_refresh_interval_seconds()
+        if interval <= 0:
+            logger.error("Odds scheduler has no enabled provider intervals; retrying in 60 seconds")
+            interval = 60
         await asyncio.sleep(interval)
 
 

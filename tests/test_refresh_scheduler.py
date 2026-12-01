@@ -11,12 +11,13 @@ def test_scheduled_refresh_runs_when_enabled(monkeypatch):
     monkeypatch.setattr(main.config, "ODDS_PROVIDER", "the_odds_api")
     monkeypatch.setattr(main.config, "ODDS_REFRESH_INTERVAL_SECONDS", 0.01)
     monkeypatch.setattr(main.service, "auto_refresh_schedule", lambda: {"the_odds_api": 0.01})
-    monkeypatch.setattr(main.service, "providers_due_for_auto_refresh", lambda: ["the_odds_api"])
+    monkeypatch.setattr(main.service, "provider_sports_due_for_auto_refresh", lambda: [("the_odds_api", "nfl")])
     monkeypatch.setattr(main.service, "mark_auto_refresh", lambda names: None)
     monkeypatch.setattr(type(main.service), "configured", property(lambda self: True))
     monkeypatch.setattr(main.service, "refresh", lambda **kwargs: called.set() or {
         "ok": True, "provider_results": {"nfl": {"providers_succeeded": ["the_odds_api"]}}
     })
+    monkeypatch.setattr(main.service, "mark_auto_refresh", lambda names, sport=None: None)
 
     with TestClient(main.app):
         assert called.wait(timeout=1)
@@ -56,7 +57,7 @@ def test_scheduled_refresh_failure_is_exposed_in_service_status(monkeypatch):
     monkeypatch.setattr(main.config, "ODDS_REFRESH_INTERVAL_SECONDS", 0.01)
     monkeypatch.setattr(main.config, "DISCORD_WEBHOOK_URL", "")
     monkeypatch.setattr(main.service, "auto_refresh_schedule", lambda: {"the_odds_api": 0.01})
-    monkeypatch.setattr(main.service, "providers_due_for_auto_refresh", lambda: ["the_odds_api"])
+    monkeypatch.setattr(main.service, "provider_sports_due_for_auto_refresh", lambda: [("the_odds_api", "nfl")])
     monkeypatch.setattr(type(main.service), "configured", property(lambda self: True))
     monkeypatch.setattr(main.service, "_last_error", None)
 
@@ -133,3 +134,45 @@ def test_provider_refresh_intervals_are_tracked_independently(tmp_path, monkeypa
     assert set(service.providers_due_for_auto_refresh()) == {
         "therundown", "oddslink"
     }
+
+
+def test_provider_sport_refresh_timestamps_are_independent(tmp_path, monkeypatch):
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    monkeypatch.setattr(main.config, "ODDS_PROVIDER", "therundown")
+    monkeypatch.setattr(main.config, "ODDS_PROVIDERS_EXPLICIT", True, raising=False)
+    monkeypatch.setattr(main.config, "ODDS_PROVIDERS", ["therundown"], raising=False)
+    monkeypatch.setattr(main.config, "THERUNDOWN_API_KEY", "Rundown-Key")
+    monkeypatch.setattr(main.config, "THERUNDOWN_API_KEYS", "", raising=False)
+    monkeypatch.setattr(main.config, "ODDS_SPORTS", ["americanfootball_nfl", "basketball_nba"])
+    monkeypatch.setattr(main.config, "RUNDOWN_REFRESH_INTERVAL_SECONDS", 3600)
+
+    service = OddsService(OddsDatabase(tmp_path / "provider-sport-intervals.sqlite3"))
+    assert set(service.provider_sports_due_for_auto_refresh()) == {
+        ("therundown", "americanfootball_nfl"),
+        ("therundown", "basketball_nba"),
+    }
+    service.mark_auto_refresh(["therundown"], sport="americanfootball_nfl")
+    assert service.provider_sports_due_for_auto_refresh() == [("therundown", "basketball_nba")]
+
+
+def test_manual_refresh_reports_existing_provider_work_without_starting_duplicate(tmp_path):
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    service = OddsService(OddsDatabase(tmp_path / "refresh-lock-status.sqlite3"))
+    assert service.status()["provider_work_in_progress"] is False
+
+    assert service._refresh_lock.acquire(blocking=False)
+    try:
+        result = service.refresh()
+        assert result["ok"] is False
+        assert result["skipped"] is True
+        assert result["in_progress"] is True
+        assert "not started" in result["error"]
+        assert service.status()["provider_work_in_progress"] is True
+    finally:
+        service._refresh_lock.release()
+
+    assert service.status()["provider_work_in_progress"] is False

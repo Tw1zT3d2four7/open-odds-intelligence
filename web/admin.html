@@ -423,6 +423,11 @@ footer,.foot{color:#899794!important}
         <h2>Sport and league data freshness</h2>
         <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Sport / League</th><th>Freshness</th><th>Events</th><th>Last update</th><th>Age (seconds)</th></tr></thead><tbody id="platform-sports"><tr><td colspan="5">Waiting for diagnostics.</td></tr></tbody></table></div>
       </div>
+      <div class="panel" style="margin-bottom:18px">
+        <h2>Provider request decisions</h2>
+        <p>Per-sport task selection, marginal coverage estimate, native quota budget, and reasons for held requests. Account labels are non-secret.</p>
+        <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Sport / task</th><th>Selected provider</th><th>Quota plan</th><th>Decision / held candidates</th></tr></thead><tbody id="platform-decisions"><tr><td colspan="4">Waiting for diagnostics.</td></tr></tbody></table></div>
+      </div>
       <div class="panel">
         <h2>Provider account groups</h2>
         <p>Quota and account-group telemetry is limited to safe operational fields. API keys and secret values are never returned.</p>
@@ -843,6 +848,33 @@ footer,.foot{color:#899794!important}
           cell(row, Number(item.event_count || 0).toLocaleString()); cell(row, item.last_updated || "—");
           cell(row, item.age_seconds === null || item.age_seconds === undefined ? "—" : Number(item.age_seconds).toLocaleString());
           sportsRows.appendChild(row);
+        });
+      }
+      const decisionRows = document.getElementById("platform-decisions");
+      decisionRows.replaceChildren();
+      const decisions = Array.isArray(data.provider_decisions) ? data.provider_decisions : [];
+      if (!decisions.length) {
+        const row = document.createElement("tr"), empty = document.createElement("td");
+        empty.colSpan = 4; empty.textContent = "No persisted provider task decisions yet. Decisions appear after the next refresh."; row.appendChild(empty); decisionRows.appendChild(row);
+      } else {
+        decisions.forEach(item => {
+          const row = document.createElement("tr"), plan = item.planner || {};
+          const selected = Array.isArray(plan.selected) ? plan.selected : [];
+          const rejected = Array.isArray(plan.rejected) ? plan.rejected : [];
+          const planText = selected.map(choice =>
+            choice.provider + " · " + choice.marginal_coverage + " coverage / " +
+            choice.estimated_cost + " " + choice.quota_unit +
+            " (remaining " + choice.remaining + ", reserve " + choice.reserve + ")"
+          ).join(" | ") || (item.planner_applied ? "Held by quota planner" : "Capability routing · no alternative provider");
+          const heldText = rejected.map(choice =>
+            choice.provider + (choice.account_group ? " [" + choice.account_group + "]" : "") +
+            ": " + choice.reason
+          ).join(" | ");
+          cell(row, (item.sport || "—") + " · " + (item.task || "—"));
+          cell(row, item.selected || "Held");
+          cell(row, planText);
+          cell(row, (item.reason || "—") + (heldText ? " · Held: " + heldText : ""));
+          decisionRows.appendChild(row);
         });
       }
       const accountRows = document.getElementById("platform-accounts");

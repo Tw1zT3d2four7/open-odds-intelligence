@@ -105,6 +105,20 @@ class OddizeProvider:
         except (TypeError, ValueError, OverflowError):
             return value
 
+    def _update_usage_headers(self, headers):
+        values = {
+            "credits_remaining": self._header_value(headers.get("X-Credits-Remaining")),
+            "credits_cost": self._header_value(headers.get("X-Credits-Cost")),
+            "rate_limit_rpm": self._header_value(headers.get("X-RateLimit-Limit")),
+            "rate_limit_remaining": self._header_value(headers.get("X-RateLimit-Remaining")),
+        }
+        self.usage.update(values)
+        cost = values["credits_cost"]
+        if isinstance(cost, int) and cost >= 0:
+            self.usage["credits_cost_total"] = int(
+                self.usage.get("credits_cost_total") or 0
+            ) + cost
+
     @classmethod
     def _pace(cls):
         with cls._request_lock:
@@ -124,22 +138,11 @@ class OddizeProvider:
         try:
             with urlopen(request, timeout=25) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-                headers = response.headers
-                self.usage.update({
-                    "credits_remaining": self._header_value(headers.get("X-Credits-Remaining")),
-                    "credits_cost": self._header_value(headers.get("X-Credits-Cost")),
-                    "rate_limit_rpm": self._header_value(headers.get("X-RateLimit-Limit")),
-                    "rate_limit_remaining": self._header_value(headers.get("X-RateLimit-Remaining")),
-                })
+                self._update_usage_headers(response.headers)
                 return payload
         except HTTPError as exc:
             headers = exc.headers or {}
-            self.usage.update({
-                "credits_remaining": headers.get("X-Credits-Remaining"),
-                "credits_cost": headers.get("X-Credits-Cost"),
-                "rate_limit_rpm": headers.get("X-RateLimit-Limit"),
-                "rate_limit_remaining": headers.get("X-RateLimit-Remaining"),
-            })
+            self._update_usage_headers(headers)
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             raise ProviderError(
                 f"Oddize HTTP {exc.code}: {detail}",

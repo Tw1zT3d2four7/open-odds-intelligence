@@ -33,6 +33,23 @@ class TheOddsAPIProvider(OddsProvider):
         self.bookmakers = bookmakers
         self.usage = {}
 
+    def _update_usage_headers(self, headers):
+        values = {
+            "requests_remaining": headers.get("x-requests-remaining"),
+            "requests_used": headers.get("x-requests-used"),
+            "requests_last": headers.get("x-requests-last"),
+        }
+        # A missing per-response header must not be mistaken for a zero-cost call.
+        self.usage.update(values)
+        try:
+            cost = int(values["requests_last"])
+        except (TypeError, ValueError, OverflowError):
+            return
+        if cost >= 0:
+            self.usage["requests_cost_total"] = int(
+                self.usage.get("requests_cost_total") or 0
+            ) + cost
+
     @classmethod
     def _pace(cls):
         with cls._request_lock:
@@ -93,19 +110,11 @@ class TheOddsAPIProvider(OddsProvider):
                 self._pace()
                 with urlopen(req, timeout=20) as response:
                     payload = json.loads(response.read().decode("utf-8"))
-                    self.usage = {key: response.headers.get(header) for key, header in {
-                        "requests_remaining": "x-requests-remaining",
-                        "requests_used": "x-requests-used",
-                        "requests_last": "x-requests-last",
-                    }.items() if response.headers.get(header) is not None}
+                    self._update_usage_headers(response.headers)
                 requests += 1
             except HTTPError as exc:
                 headers = exc.headers or {}
-                self.usage.update({key: headers.get(header) for key, header in {
-                    "requests_remaining": "x-requests-remaining",
-                    "requests_used": "x-requests-used",
-                    "requests_last": "x-requests-last",
-                }.items() if headers.get(header) is not None})
+                self._update_usage_headers(headers)
                 detail = exc.read().decode("utf-8", errors="replace")[:400]
                 errors.append(f"{event_id}: HTTP {exc.code}: {detail}")
                 # Stop immediately on quota/auth failures; never hammer a failing key.
@@ -176,18 +185,10 @@ class TheOddsAPIProvider(OddsProvider):
         try:
             with urlopen(req, timeout=15) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-                self.usage = {key: response.headers.get(header) for key, header in {
-                    "requests_remaining": "x-requests-remaining",
-                    "requests_used": "x-requests-used",
-                    "requests_last": "x-requests-last",
-                }.items() if response.headers.get(header) is not None}
+                self._update_usage_headers(response.headers)
         except HTTPError as exc:
             headers = exc.headers or {}
-            self.usage.update({key: headers.get(header) for key, header in {
-                "requests_remaining": "x-requests-remaining",
-                "requests_used": "x-requests-used",
-                "requests_last": "x-requests-last",
-            }.items() if headers.get(header) is not None})
+            self._update_usage_headers(headers)
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             raise ProviderError(
                 f"Odds provider HTTP {exc.code}: {detail}",

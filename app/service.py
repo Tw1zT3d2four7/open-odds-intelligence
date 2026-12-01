@@ -14,6 +14,9 @@ from .providers.key_pool import NoAvailableKeys, ProviderKeyPool, parse_api_keys
 from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
+from .providers.capabilities import capable_providers, provider_task_decision
+from .providers.quota_costs import estimate_quota_cost, usage_cost_total, usage_cost_delta
+from .providers.request_planner import RequestCandidate, plan_requests
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -367,11 +370,14 @@ class OddsService:
             item["account_group"] for item in pool.status().get("keys", [])
         }
 
-    def _fetch_provider_odds_with_rotation(self, provider_name, sport):
+    def _fetch_provider_odds_with_rotation(self, provider_name, sport,
+                                           preferred_account_groups=None):
         pool = self._provider_key_pools.get(provider_name)
         if pool is None or not pool.configured:
             raise ProviderError(f"No API keys configured for provider: {provider_name}")
         allowed_account_groups = self._eligible_provider_account_groups(provider_name)
+        if preferred_account_groups is not None:
+            allowed_account_groups &= set(preferred_account_groups)
         if not allowed_account_groups:
             raise ProviderError(
                 f"No provider account groups are eligible for polling: {provider_name}"
@@ -454,35 +460,59 @@ class OddsService:
     def auto_refresh_provider_names(self):
         return list(self.auto_refresh_schedule())
 
-    def providers_due_for_auto_refresh(self):
+    @staticmethod
+    def _refresh_timestamp_is_due(value, now, interval):
+        if not value:
+            return True
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            age = (now - parsed.astimezone(timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return True
+        return age >= interval
+
+    def provider_sports_due_for_auto_refresh(self):
+        """Return due (provider, sport) jobs; success is persisted per league."""
         now = datetime.now(timezone.utc)
         due = []
         for provider_name, interval in self.auto_refresh_schedule().items():
-            key_states = self._provider_key_pools[provider_name].status()["keys"]
-            if key_states and all(item["status"] != "available" for item in key_states):
-                # Do not repeatedly wake a provider whose whole account pool is
-                # exhausted or disabled; the key pool itself tracks cooldowns.
+            eligible_groups = self._eligible_provider_account_groups(provider_name)
+            key_states = [
+                item for item in self._provider_key_pools[provider_name].status()["keys"]
+                if item.get("account_group") in eligible_groups
+            ]
+            if not key_states or all(item["status"] != "available" for item in key_states):
                 continue
-            last = self.db.get_state(f"provider_auto_refresh_last:{provider_name}")
-            if not last:
-                due.append(provider_name)
-                continue
-            try:
-                parsed = datetime.fromisoformat(str(last).replace("Z", "+00:00"))
-                if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=timezone.utc)
-                age = (now - parsed.astimezone(timezone.utc)).total_seconds()
-            except (TypeError, ValueError):
-                due.append(provider_name)
-                continue
-            if age >= interval:
-                due.append(provider_name)
+            for sport_key in config.ODDS_SPORTS:
+                if provider_name not in capable_providers(
+                    "odds", sport_key, active_providers=[provider_name]
+                ):
+                    continue
+                key = f"provider_auto_refresh_last:{provider_name}:{sport_key}"
+                last = self.db.get_state(key)
+                # Honor the pre-upgrade provider-wide timestamp until each
+                # league has its own successful refresh record.
+                if last is None:
+                    last = self.db.get_state(f"provider_auto_refresh_last:{provider_name}")
+                if self._refresh_timestamp_is_due(last, now, interval):
+                    due.append((provider_name, sport_key))
         return due
 
-    def mark_auto_refresh(self, providers):
+    def providers_due_for_auto_refresh(self):
+        """Compatibility view for callers that only need provider names."""
+        return list(dict.fromkeys(
+            provider for provider, _sport in self.provider_sports_due_for_auto_refresh()
+        ))
+
+    def mark_auto_refresh(self, providers, sport=None):
         stamp = datetime.now(timezone.utc).isoformat()
         for provider_name in providers:
-            self.db.set_state(f"provider_auto_refresh_last:{provider_name}", stamp)
+            key = f"provider_auto_refresh_last:{provider_name}"
+            if sport:
+                key += f":{sport}"
+            self.db.set_state(key, stamp)
         return stamp
 
     @property
@@ -491,6 +521,44 @@ class OddsService:
             self._provider_key_pools[name].configured
             for name in self.active_provider_names()
         )
+
+    def _provider_key_status_with_access(self):
+        """Expose both raw key health and whether tier policy permits polling it."""
+        result = {}
+        for provider_name, pool in self._provider_key_pools.items():
+            pool_status = pool.status()
+            account_overrides = config.ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES.get(provider_name)
+            provider_class = config.ODDS_PROVIDER_ACCESS_CLASSES.get(provider_name, "restricted")
+            for key_status in pool_status.get("keys", []):
+                group = key_status.get("account_group")
+                access_class = (
+                    account_overrides.get(group)
+                    if account_overrides is not None
+                    else provider_class
+                )
+                eligible = (
+                    access_class == "free"
+                    or (
+                        access_class == "premium"
+                        and config.ODDS_PREMIUM_PROVIDER_POLLING_ENABLED
+                    )
+                )
+                key_status["access_class"] = access_class or "unclassified"
+                key_status["eligible_for_polling"] = bool(eligible)
+                if eligible:
+                    key_status["polling_reason"] = "Eligible under current provider access policy."
+                elif access_class == "premium":
+                    key_status["polling_reason"] = "Premium account polling is disabled."
+                elif access_class is None:
+                    key_status["polling_reason"] = (
+                        "Account group is not classified in ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES."
+                    )
+                else:
+                    key_status["polling_reason"] = (
+                        "Provider account class is restricted from polling."
+                    )
+            result[provider_name] = pool_status
+        return result
 
     def status(self):
         stored = self.db.snapshot_status()
@@ -546,6 +614,7 @@ class OddsService:
                 "auto_refresh_providers": self.auto_refresh_provider_names(),
                 "configured": self.configured,
                 "last_updated": self._updated_at or stored.get("last_updated"),
+                "provider_work_in_progress": self._refresh_lock.locked(),
                 "last_error": self._last_error, "sports": config.ODDS_SPORTS,
                 "odds_regions": config.ODDS_REGIONS,
                 "odds_bookmakers": config.ODDS_BOOKMAKERS,
@@ -556,10 +625,10 @@ class OddsService:
                 "stored_snapshots": stored["snapshots"], "stored_events": stored["events"],
                 "stored_bookmakers": stored.get("bookmakers", 0),
                 "provider_usage": self._provider_usage,
+                "provider_usage_provider": self.db.get_state("provider_usage_provider"),
+                "provider_usage_key_id": self.db.get_state("provider_usage_key_fingerprint"),
                 "provider_coverage": self._last_provider_results,
-                "provider_keys": {
-                    name: pool.status() for name, pool in self._provider_key_pools.items()
-                },
+                "provider_keys": self._provider_key_status_with_access(),
                 "simulation_results": self._simulation_results_status,
                 "player_props": self._player_props_status,
                 "auto_refresh_schedule": self.auto_refresh_schedule(),
@@ -582,8 +651,8 @@ class OddsService:
         # Prevent manual clicks and the background scheduler from overlapping
         # provider requests and consuming duplicate quota.
         if not self._refresh_lock.acquire(blocking=False):
-            return {"ok": False, "skipped": True,
-                    "error": "A refresh is already running; this request was skipped to protect provider quota.",
+            return {"ok": False, "skipped": True, "in_progress": True,
+                    "error": "Another provider task is already running; this request was not started to protect provider quota.",
                     "events": 0}
         try:
             return self._refresh_locked(sport, providers)
@@ -616,6 +685,18 @@ class OddsService:
                 return None
             return max(0.0, requested)
         return base
+
+    def _provider_task_due(self, provider_name, task_name, sport, interval_seconds):
+        """Throttle optional provider endpoints independently from main odds."""
+        state_key = f"provider_task_last_attempt:{provider_name}:{task_name}:{sport}"
+        last = self.db.get_state(state_key)
+        now = datetime.now(timezone.utc)
+        if not self._refresh_timestamp_is_due(last, now, interval_seconds):
+            return False
+        # Persist before the call: manual refreshes and retries must not turn
+        # a failing optional endpoint into a quota-consuming request loop.
+        self.db.set_state(state_key, now.isoformat())
+        return True
 
     def _fetch_odds_with_retry(self, provider, sport):
         """Retry only transient failures; never repeat quota or credential failures."""
@@ -662,11 +743,197 @@ class OddsService:
             successful_provider_account_groups = {}
             skipped_providers = []
             skipped_unconfigured = []
-            for provider_name in provider_names:
-                if provider_name == "oddize" and sport_key not in ODDIZE_SUPPORTED_SPORTS:
-                    skipped_providers.append(provider_name)
+            props_candidates = []
+            if config.ODDIZE_PROPS_ENABLED and "oddize" in provider_names:
+                props_candidates.append("oddize")
+            if (config.PLAYER_PROPS_ENABLED
+                    and sport_key == config.PLAYER_PROPS_SPORT
+                    and "the_odds_api" in provider_names):
+                props_candidates.append("the_odds_api")
+            def available_account_groups_for_task(task, active):
+                candidates = capable_providers(
+                    task, sport_key, active_providers=active
+                )
+                result = {}
+                for candidate in candidates:
+                    candidate_pool = self._provider_key_pools.get(candidate)
+                    eligible_groups = self._eligible_provider_account_groups(candidate)
+                    if not candidate_pool:
+                        continue
+                    groups = sorted({
+                        item.get("account_group")
+                        for item in candidate_pool.status().get("keys", [])
+                        if item.get("status") == "available"
+                        and item.get("account_group") in eligible_groups
+                    })
+                    if groups:
+                        result[candidate] = groups
+                return result
+
+            props_account_groups = available_account_groups_for_task(
+                "player_props", props_candidates
+            )
+            props_available = list(props_account_groups)
+            props_decision = provider_task_decision(
+                "player_props", sport_key,
+                active_providers=props_candidates,
+                available_providers=props_available,
+                available_account_groups=props_account_groups,
+            )
+            # Compare candidates using the fraction of each account's own
+            # remaining allowance, never raw credits vs requests. Unknown
+            # balances/costs are held rather than guessed.
+            props_plan_candidates = []
+            props_max_events = config.PLAYER_PROPS_MAX_EVENTS
+            props_market_count = len([
+                item for item in config.PLAYER_PROPS_MARKETS.split(",")
+                if item.strip()
+            ])
+            for candidate_priority, candidate_provider in enumerate(props_candidates):
+                candidate_pool = self._provider_key_pools.get(candidate_provider)
+                if candidate_pool is None:
                     continue
-                if provider_name == "oddslink" and sport_key not in ODDSLINK_SUPPORTED_SPORTS:
+                if candidate_provider == "oddize":
+                    quota_unit = "credits"
+                    remaining_field = "credits_remaining"
+                    estimate = estimate_quota_cost(
+                        candidate_provider, "player_props",
+                        prop_types=config.ODDIZE_PROP_TYPES_PER_REFRESH,
+                    )
+                    estimated_cost = estimate.maximum
+                    coverage_units = min(props_max_events, 10) * config.ODDIZE_PROP_TYPES_PER_REFRESH
+                elif candidate_provider == "the_odds_api":
+                    quota_unit = "requests"
+                    remaining_field = "requests_remaining"
+                    estimate = estimate_quota_cost(
+                        candidate_provider, "player_props",
+                        markets=config.PLAYER_PROPS_MARKETS,
+                        regions=config.ODDS_REGIONS,
+                        bookmakers=config.ODDS_BOOKMAKERS,
+                        events=config.PLAYER_PROPS_MAX_EVENTS,
+                    )
+                    estimated_cost = estimate.maximum
+                    coverage_units = props_market_count * config.PLAYER_PROPS_MAX_EVENTS
+                else:
+                    continue
+                key_rows = [
+                    row for row in candidate_pool.status().get("keys", [])
+                    if row.get("status") == "available"
+                    and row.get("account_group") in props_account_groups.get(candidate_provider, [])
+                ]
+                by_group = {}
+                for row in key_rows:
+                    by_group.setdefault(row["account_group"], []).append(row)
+                for account_group, group_rows in by_group.items():
+                    observed = [
+                        row.get("usage", {}).get(remaining_field)
+                        for row in group_rows
+                    ]
+                    # A group may contain multiple credentials sharing one
+                    # allowance. Use the most conservative observed balance.
+                    if not observed or any(value is None for value in observed):
+                        remaining = None
+                    else:
+                        try:
+                            remaining = min(int(value) for value in observed)
+                        except (TypeError, ValueError, OverflowError):
+                            remaining = None
+                    floors = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
+                        candidate_provider, {}
+                    )
+                    floor = floors.get(account_group, floors.get("default", {}))
+                    reserve = int(floor.get(remaining_field, 0) or 0)
+                    props_plan_candidates.append(RequestCandidate(
+                        provider=candidate_provider,
+                        quota_unit=quota_unit,
+                        estimated_cost=estimated_cost,
+                        remaining=remaining,
+                        reserve=reserve,
+                        marginal_coverage=coverage_units,
+                        priority=candidate_priority,
+                        account_group=account_group,
+                    ))
+            props_plan = plan_requests(
+                "player_props", sport_key, props_plan_candidates
+            )
+            planned = props_plan["selected"][0] if props_plan["selected"] else None
+            props_provider = planned["provider"] if planned else None
+            props_account_group = planned["account_group"] if planned else None
+            props_decision["selected"] = props_provider
+            props_decision["planner"] = props_plan
+            if planned:
+                props_decision["reason"] = planned["reason"]
+            else:
+                props_decision["reason"] = props_plan["reason"]
+            odds_candidates = capable_providers(
+                "odds", sport_key, active_providers=provider_names
+            )
+            odds_account_groups = available_account_groups_for_task("odds", provider_names)
+            odds_available = list(odds_account_groups)
+            odds_decision = {
+                "task": "odds",
+                "sport": sport_key,
+                "candidates": odds_candidates,
+                "available": odds_available,
+                "available_account_groups": odds_account_groups,
+                "selected": odds_available,
+                "reason": (
+                    "Query each eligible, available odds source once because sources add "
+                    "complementary sportsbook coverage; merge observations with provenance."
+                    if odds_available else
+                    "No eligible odds source currently has an available account."
+                ),
+            }
+            alt_active = provider_names if config.ODDIZE_ALTS_ENABLED else []
+            alt_decision = provider_task_decision(
+                "alternate_lines", sport_key,
+                active_providers=alt_active,
+                available_providers=list(available_account_groups_for_task("alternate_lines", alt_active)),
+                available_account_groups=available_account_groups_for_task("alternate_lines", alt_active),
+            )
+            score_decision = provider_task_decision(
+                "scores", sport_key,
+                active_providers=provider_names,
+                available_providers=list(available_account_groups_for_task("scores", provider_names)),
+                available_account_groups=available_account_groups_for_task("scores", provider_names),
+            )
+            limits_decision = provider_task_decision(
+                "posted_market_limits", sport_key,
+                active_providers=provider_names,
+                available_providers=list(available_account_groups_for_task("posted_market_limits", provider_names)),
+                available_account_groups=available_account_groups_for_task("posted_market_limits", provider_names),
+            )
+            provider_decisions = {
+                "odds": odds_decision,
+                "player_props": props_decision,
+                "alternate_lines": alt_decision,
+                "scores": score_decision,
+                "posted_market_limits": limits_decision,
+            }
+            task_quota_usage = {}
+
+            def record_task_quota(provider_name, task_name, before_usage, provider, **estimate_args):
+                actual_cost = usage_cost_delta(
+                    provider_name, before_usage, getattr(provider, "usage", {}) or {}
+                )
+                estimate = estimate_quota_cost(
+                    provider_name, task_name,
+                    observed_cost=actual_cost,
+                    **estimate_args,
+                )
+                return {
+                    "unit": estimate.unit,
+                    "estimated_minimum": estimate.minimum,
+                    "estimated_maximum": estimate.maximum,
+                    "actual_cost": actual_cost,
+                    "confidence": estimate.confidence,
+                    "basis": estimate.basis,
+                }
+
+            for provider_name in provider_names:
+                if provider_name not in capable_providers(
+                    "odds", sport_key, active_providers=[provider_name]
+                ):
                     skipped_providers.append(provider_name)
                     continue
                 pool = self._provider_key_pools.get(provider_name)
@@ -674,8 +941,14 @@ class OddsService:
                     skipped_unconfigured.append(provider_name)
                     continue
                 try:
+                    preferred_groups = (
+                        {props_account_group}
+                        if provider_name == props_provider and props_account_group
+                        else None
+                    )
                     events, provider, lease = self._fetch_provider_odds_with_rotation(
-                        provider_name, sport_key
+                        provider_name, sport_key,
+                        preferred_account_groups=preferred_groups,
                     )
                     source_usages[provider_name] = dict(getattr(provider, "usage", {}) or {})
                     self._remember_provider_usage(
@@ -684,12 +957,19 @@ class OddsService:
                     oddize_quota_blocked = False
                     oddize_props = None
                     oddize_alts = None
-                    if provider_name == "oddize" and config.ODDIZE_PROPS_ENABLED:
+                    if (events and provider_name == props_provider == "oddize" and config.ODDIZE_PROPS_ENABLED
+                            and provider_name in capable_providers(
+                                "player_props", sport_key, active_providers=[provider_name]
+                            ) and self._provider_task_due(
+                                provider_name, "player_props", sport_key,
+                                config.ODDIZE_PROPS_REFRESH_INTERVAL_SECONDS,
+                            )):
                         cursor_key = f"oddize_prop_cursor:{sport_key}"
                         try:
                             prop_cursor = int(self.db.get_state(cursor_key) or 0)
                         except (TypeError, ValueError):
                             prop_cursor = 0
+                        props_usage_before = dict(provider.usage)
                         try:
                             oddize_props = provider.fetch_props(
                                 sport_key, events,
@@ -723,35 +1003,97 @@ class OddsService:
                                 "prop_types_requested": [], "props_added": 0,
                                 "reason": str(props_error),
                             }
-                    if (provider_name == "oddize" and config.ODDIZE_ALTS_ENABLED
-                            and not oddize_quota_blocked):
+                        if oddize_props and oddize_props.get("prop_types_requested"):
+                            task_quota_usage.setdefault(provider_name, {})["player_props"] = (
+                                record_task_quota(
+                                    provider_name, "player_props", props_usage_before, provider,
+                                    prop_types=len(oddize_props.get("prop_types_requested") or []),
+                                )
+                            )
+                    if (events and provider_name == "oddize" and config.ODDIZE_ALTS_ENABLED
+                            and not oddize_quota_blocked
+                            and provider_name in capable_providers(
+                                "alternate_lines", sport_key, active_providers=[provider_name]
+                            )):
+                        alt_event_count = min(
+                            len(events), config.ODDIZE_ALT_EVENTS_PER_REFRESH
+                        )
+                        alt_estimate = estimate_quota_cost(
+                            provider_name, "alternate_lines",
+                            events=alt_event_count, alternate_types=2,
+                        )
+                        alt_floors = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
+                            provider_name, {}
+                        )
+                        alt_floor = alt_floors.get(
+                            lease.account_group, alt_floors.get("default", {})
+                        )
                         try:
-                            oddize_alts = provider.fetch_alternate_lines(
-                                sport_key, events,
-                                max_events=config.ODDIZE_ALT_EVENTS_PER_REFRESH,
+                            alt_remaining = (
+                                int(provider.usage.get("credits_remaining"))
+                                if provider.usage.get("credits_remaining") is not None
+                                else None
                             )
-                            self._record_provider_key_usage(
-                                provider_name, pool, lease, provider.usage
-                            )
-                            self._remember_provider_usage(
-                                provider.usage, provider_name, lease.fingerprint
-                            )
-                        except ProviderError as alt_error:
-                            self._record_provider_key_usage(
-                                provider_name, pool, lease, provider.usage
-                            )
-                            pool.mark_failure(
-                                lease,
-                                status_code=getattr(alt_error, "status_code", None),
-                                message=str(alt_error),
-                                retry_after_seconds=getattr(alt_error, "retry_after", None),
-                            )
-                            provider_errors.append(
-                                f"{sport_key} / {provider_name} alternate lines: {alt_error}"
-                            )
-                    if (config.PLAYER_PROPS_ENABLED
+                        except (TypeError, ValueError, OverflowError):
+                            alt_remaining = None
+                        alt_plan = plan_requests(
+                            "alternate_lines", sport_key, [RequestCandidate(
+                                provider=provider_name,
+                                quota_unit="credits",
+                                estimated_cost=alt_estimate.maximum,
+                                remaining=alt_remaining,
+                                reserve=int(alt_floor.get("credits_remaining", 0) or 0),
+                                marginal_coverage=alt_event_count * 2,
+                                priority=0,
+                                account_group=lease.account_group,
+                            )],
+                        )
+                        alt_decision["planner"] = alt_plan
+                        if alt_plan["selected"] and self._provider_task_due(
+                            provider_name, "alternate_lines", sport_key,
+                            config.ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS,
+                        ):
+                            alt_usage_before = dict(provider.usage)
+                            try:
+                                oddize_alts = provider.fetch_alternate_lines(
+                                    sport_key, events,
+                                    max_events=config.ODDIZE_ALT_EVENTS_PER_REFRESH,
+                                )
+                                self._record_provider_key_usage(
+                                    provider_name, pool, lease, provider.usage
+                                )
+                                self._remember_provider_usage(
+                                    provider.usage, provider_name, lease.fingerprint
+                                )
+                            except ProviderError as alt_error:
+                                self._record_provider_key_usage(
+                                    provider_name, pool, lease, provider.usage
+                                )
+                                pool.mark_failure(
+                                    lease,
+                                    status_code=getattr(alt_error, "status_code", None),
+                                    message=str(alt_error),
+                                    retry_after_seconds=getattr(alt_error, "retry_after", None),
+                                )
+                                provider_errors.append(
+                                    f"{sport_key} / {provider_name} alternate lines: {alt_error}"
+                                )
+                            if oddize_alts and oddize_alts.get("events_requested"):
+                                task_quota_usage.setdefault(provider_name, {})["alternate_lines"] = (
+                                    record_task_quota(
+                                        provider_name, "alternate_lines", alt_usage_before, provider,
+                                        events=int(oddize_alts.get("events_requested") or 0),
+                                        alternate_types=2,
+                                    )
+                                )
+                        elif not alt_plan["selected"]:
+                            alt_decision["reason"] = alt_plan["reason"]
+                    if (events and config.PLAYER_PROPS_ENABLED
                             and sport_key == config.PLAYER_PROPS_SPORT
-                            and provider_name == "the_odds_api"):
+                            and provider_name == props_provider == "the_odds_api"
+                            and provider_name in capable_providers(
+                                "player_props", sport_key, active_providers=[provider_name]
+                            )):
                         now = datetime.now(timezone.utc)
                         due = (
                             self._player_props_last_attempt is None
@@ -761,20 +1103,53 @@ class OddsService:
                         if due:
                             self._player_props_last_attempt = now
                             self.db.set_state("player_props_last_attempt", now.isoformat())
-                            self._player_props_status = provider.fetch_player_props(
-                                sport_key, events, config.PLAYER_PROPS_MARKETS,
-                                config.PLAYER_PROPS_MAX_EVENTS,
+                            props_usage_before = dict(provider.usage)
+                            try:
+                                self._player_props_status = provider.fetch_player_props(
+                                    sport_key, events, config.PLAYER_PROPS_MARKETS,
+                                    config.PLAYER_PROPS_MAX_EVENTS,
+                                )
+                                self._player_props_status["last_updated"] = now.isoformat()
+                                self._player_props_status["refresh_interval_seconds"] = (
+                                    config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS
+                                )
+                            except ProviderError as props_error:
+                                self._player_props_status = {
+                                    "enabled": True, "sport": sport_key,
+                                    "events_requested": 0, "events_with_props": 0,
+                                    "reason": str(props_error),
+                                    "last_attempt": now.isoformat(),
+                                    "refresh_interval_seconds": config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS,
+                                }
+                                provider_errors.append(
+                                    f"{sport_key} / {provider_name} props: {props_error}"
+                                )
+                                pool.mark_failure(
+                                    lease,
+                                    status_code=getattr(props_error, "status_code", None),
+                                    message=str(props_error),
+                                    retry_after_seconds=getattr(props_error, "retry_after", None),
+                                )
+                            finally:
+                                self._record_provider_key_usage(
+                                    provider_name, pool, lease, provider.usage
+                                )
+                                self._remember_provider_usage(
+                                    provider.usage, provider_name, lease.fingerprint
+                                )
+                            props_requests = int(
+                                (self._player_props_status or {}).get("events_requested") or 0
                             )
-                            self._player_props_status["last_updated"] = now.isoformat()
-                            self._player_props_status["refresh_interval_seconds"] = (
-                                config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS
-                            )
-                            self._record_provider_key_usage(
-                                provider_name, pool, lease, provider.usage
-                            )
-                            self._remember_provider_usage(
-                                provider.usage, provider_name, lease.fingerprint
-                            )
+                            if props_requests > 0:
+                                task_quota_usage.setdefault(provider_name, {})["player_props"] = (
+                                    record_task_quota(
+                                        provider_name, "player_props", props_usage_before, provider,
+                                        markets=config.PLAYER_PROPS_MARKETS,
+                                        regions=config.ODDS_REGIONS,
+                                        bookmakers=config.ODDS_BOOKMAKERS,
+                                        events=props_requests,
+                                    )
+                                )
                         else:
                             remaining = max(
                                 0, int(
@@ -789,7 +1164,7 @@ class OddsService:
                                 "next_refresh_seconds": remaining,
                                 "refresh_interval_seconds": config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS,
                             }
-                    source_usages[provider_name] = dict(getattr(provider, "usage", {}) or {})
+                    # Keep the baseline odds response usage for odds coverage and limits;\n                    # optional props/alts calls update the key ledger separately.\n                    source_usages.setdefault(provider_name, dict(getattr(provider, "usage", {}) or {}))
                     books_seen, markets_seen = set(), set()
                     quote_count = prop_quote_count = 0
                     for source_event in events:
@@ -810,6 +1185,23 @@ class OddsService:
                         "market_count": len(markets_seen),
                         "quotes": quote_count,
                         "prop_quotes": prop_quote_count,
+                    }
+                    usage = source_usages[provider_name]
+                    actual_cost = usage_cost_total(provider_name, usage)
+                    estimate = estimate_quota_cost(
+                        provider_name, "odds",
+                        markets=config.ODDS_MARKETS,
+                        regions=config.ODDS_REGIONS,
+                        bookmakers=config.ODDS_BOOKMAKERS,
+                        observed_cost=actual_cost,
+                    )
+                    source_coverage[provider_name]["quota"] = {
+                        "unit": estimate.unit,
+                        "estimated_minimum": estimate.minimum,
+                        "estimated_maximum": estimate.maximum,
+                        "confidence": estimate.confidence,
+                        "actual_cost": estimate.minimum if estimate.confidence == "observed" else None,
+                        "basis": estimate.basis,
                     }
                     # Preserve the non-secret account group on every quote so
                     # mixed free/premium credentials under one provider stay isolated.
@@ -849,6 +1241,13 @@ class OddsService:
                     continue
 
             if not source_results:
+                provider_results_summary[sport_key] = {
+                    "providers_succeeded": [],
+                    "provider_decisions": provider_decisions,
+                    "provider_errors": list(provider_errors),
+                    "task_quota_usage": task_quota_usage,
+                    "events": 0,
+                }
                 continue
 
             # Merge this provider refresh with the latest quotes from providers
@@ -965,6 +1364,8 @@ class OddsService:
                     "quotes": quote_count,
                     "prop_quotes": prop_quote_count,
                 }
+                if provider_name in source_coverage:
+                    snapshot_coverage[provider_name]["quota"] = source_coverage[provider_name].get("quota", {})
             provider_results_summary[sport_key] = {
                 **provider_results_summary.get(sport_key, {}),
                 "providers_succeeded": successful_providers,
@@ -972,15 +1373,23 @@ class OddsService:
                 "providers_skipped_for_league_coverage": skipped_providers,
                 "providers_skipped_unconfigured": skipped_unconfigured,
                 "provider_coverage": snapshot_coverage,
+                "provider_decisions": provider_decisions,
+                "task_quota_usage": task_quota_usage,
                 "events": len(events),
             }
 
-        self._updated_at = datetime.now(timezone.utc).isoformat()
+        # A failed poll must never advance the last-successful-refresh timestamp.
+        if successful_sports:
+            self._updated_at = datetime.now(timezone.utc).isoformat()
         if provider_results_summary:
             self._last_provider_results.update(provider_results_summary)
             self.db.set_state("provider_coverage", json.dumps(self._last_provider_results))
         complete = successful_sports == len(sports)
-        self._last_error = "; ".join(provider_errors)[:2000] if provider_errors else None
+        self._last_error = (
+            "; ".join(provider_errors)[:2000] if provider_errors
+            else None if successful_sports
+            else "No provider returned odds for any requested sport."
+        )
         alerts_sent = self._dispatch_alerts() if successful_sports else 0
         alert_status = self.status()
         return {
@@ -1007,7 +1416,9 @@ class OddsService:
         return bool(
             getattr(config, "DISCORD_ALERT_RESULTS_SYNC_ENABLED", False)
             and config.DISCORD_WEBHOOK_URL
-            and "therundown" in self.active_provider_names()
+            and "therundown" in capable_providers(
+                "scores", active_providers=self.active_provider_names()
+            )
             and pool is not None and pool.configured
             and bool(self._eligible_provider_account_groups("therundown"))
         )
@@ -1018,7 +1429,9 @@ class OddsService:
         eligible_account_groups = self._eligible_provider_account_groups("therundown")
         simulator_enabled = bool(
             config.SIMULATION_RESULTS_SYNC_ENABLED
-            and "therundown" in self.active_provider_names()
+            and "therundown" in capable_providers(
+                "scores", active_providers=self.active_provider_names()
+            )
             and self._provider_key_pools["therundown"].configured
             and eligible_account_groups
         )

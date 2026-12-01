@@ -55,6 +55,25 @@ class TheRundownProvider:
         self.utc_offset_minutes = int(utc_offset_minutes)
         self.usage = {}
 
+    def _update_usage_headers(self, headers):
+        values = {
+            "datapoints_total": headers.get("X-Datapoints"),
+            "datapoints_used": headers.get("X-Datapoints-Used"),
+            "datapoints_remaining": headers.get("X-Datapoints-Remaining"),
+            "datapoints_limit": headers.get("X-Datapoints-Limit"),
+            "datapoints_period": headers.get("X-Datapoints-Period"),
+            "data_delay_seconds": headers.get("X-Data-Delay-Seconds"),
+        }
+        self.usage.update({key: value for key, value in values.items() if value is not None})
+        try:
+            cost = int(values["datapoints_total"])
+        except (TypeError, ValueError, OverflowError):
+            return
+        if cost >= 0:
+            self.usage["datapoints_cost_total"] = int(
+                self.usage.get("datapoints_cost_total") or 0
+            ) + cost
+
     def _request(self, url):
         # Share pacing across adapter instances and API keys.
         with self._request_lock:
@@ -73,28 +92,11 @@ class TheRundownProvider:
             with urlopen(request, timeout=25) as response:
                 payload = json.loads(response.read().decode("utf-8"))
                 headers = response.headers
-                # X-Datapoints is the authoritative billed total for this response.
-                new_usage = {
-                    "datapoints_total": headers.get("X-Datapoints"),
-                    "datapoints_used": headers.get("X-Datapoints-Used"),
-                    "datapoints_remaining": headers.get("X-Datapoints-Remaining"),
-                    "datapoints_limit": headers.get("X-Datapoints-Limit"),
-                    "datapoints_period": headers.get("X-Datapoints-Period"),
-                    "data_delay_seconds": headers.get("X-Data-Delay-Seconds"),
-                }
-                self.usage.update({k: v for k, v in new_usage.items() if v is not None})
+                self._update_usage_headers(headers)
                 return payload
         except HTTPError as exc:
             headers = exc.headers or {}
-            new_usage = {
-                "datapoints_total": headers.get("X-Datapoints"),
-                "datapoints_used": headers.get("X-Datapoints-Used"),
-                "datapoints_remaining": headers.get("X-Datapoints-Remaining"),
-                "datapoints_limit": headers.get("X-Datapoints-Limit"),
-                "datapoints_period": headers.get("X-Datapoints-Period"),
-                "data_delay_seconds": headers.get("X-Data-Delay-Seconds"),
-            }
-            self.usage.update({key: value for key, value in new_usage.items() if value is not None})
+            self._update_usage_headers(headers)
             detail = exc.read().decode("utf-8", errors="replace")[:500]
             retry_after = headers.get("Retry-After")
             suffix = f" (Retry-After: {retry_after}s)" if retry_after else ""
