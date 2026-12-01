@@ -614,6 +614,7 @@ class OddsService:
                 "auto_refresh_providers": self.auto_refresh_provider_names(),
                 "configured": self.configured,
                 "last_updated": self._updated_at or stored.get("last_updated"),
+                "provider_work_in_progress": self._refresh_lock.locked(),
                 "last_error": self._last_error, "sports": config.ODDS_SPORTS,
                 "odds_regions": config.ODDS_REGIONS,
                 "odds_bookmakers": config.ODDS_BOOKMAKERS,
@@ -650,8 +651,8 @@ class OddsService:
         # Prevent manual clicks and the background scheduler from overlapping
         # provider requests and consuming duplicate quota.
         if not self._refresh_lock.acquire(blocking=False):
-            return {"ok": False, "skipped": True,
-                    "error": "A refresh is already running; this request was skipped to protect provider quota.",
+            return {"ok": False, "skipped": True, "in_progress": True,
+                    "error": "Another provider task is already running; this request was not started to protect provider quota.",
                     "events": 0}
         try:
             return self._refresh_locked(sport, providers)
@@ -1377,12 +1378,18 @@ class OddsService:
                 "events": len(events),
             }
 
-        self._updated_at = datetime.now(timezone.utc).isoformat()
+        # A failed poll must never advance the last-successful-refresh timestamp.
+        if successful_sports:
+            self._updated_at = datetime.now(timezone.utc).isoformat()
         if provider_results_summary:
             self._last_provider_results.update(provider_results_summary)
             self.db.set_state("provider_coverage", json.dumps(self._last_provider_results))
         complete = successful_sports == len(sports)
-        self._last_error = "; ".join(provider_errors)[:2000] if provider_errors else None
+        self._last_error = (
+            "; ".join(provider_errors)[:2000] if provider_errors
+            else None if successful_sports
+            else "No provider returned odds for any requested sport."
+        )
         alerts_sent = self._dispatch_alerts() if successful_sports else 0
         alert_status = self.status()
         return {

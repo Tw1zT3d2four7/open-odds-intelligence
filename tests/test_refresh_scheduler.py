@@ -155,3 +155,24 @@ def test_provider_sport_refresh_timestamps_are_independent(tmp_path, monkeypatch
     }
     service.mark_auto_refresh(["therundown"], sport="americanfootball_nfl")
     assert service.provider_sports_due_for_auto_refresh() == [("therundown", "basketball_nba")]
+
+
+def test_manual_refresh_reports_existing_provider_work_without_starting_duplicate(tmp_path):
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    service = OddsService(OddsDatabase(tmp_path / "refresh-lock-status.sqlite3"))
+    assert service.status()["provider_work_in_progress"] is False
+
+    assert service._refresh_lock.acquire(blocking=False)
+    try:
+        result = service.refresh()
+        assert result["ok"] is False
+        assert result["skipped"] is True
+        assert result["in_progress"] is True
+        assert "not started" in result["error"]
+        assert service.status()["provider_work_in_progress"] is True
+    finally:
+        service._refresh_lock.release()
+
+    assert service.status()["provider_work_in_progress"] is False
