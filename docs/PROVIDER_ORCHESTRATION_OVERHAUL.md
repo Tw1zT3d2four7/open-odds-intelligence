@@ -43,6 +43,16 @@ For each requested task and sport:
 
 A provider may be selected for one task and not another. The planner must not treat all providers as interchangeable.
 
+### Explainable task decisions
+
+Each sport refresh persists an admin-side `provider_decisions` record for
+core odds, player props, alternate lines, scores, and posted market limits. It
+shows capable candidates, currently available eligible accounts, selected
+provider(s), and the reason. Core odds queries each eligible available source
+once because sources add complementary sportsbook coverage; specialized tasks
+use task-specific preference and fallback rules. The subscriber-safe status
+projection omits these operational diagnostics.
+
 ### 3. Quota/account ledger
 
 Track each credential/account independently. Distinguish configured, eligible, available, cooling down, quota exhausted, authentication rejected, and unknown. Persist provider-reported reset and remaining values without conflating different quota units. Do not clear cooldowns merely because a dashboard key card looks configured.

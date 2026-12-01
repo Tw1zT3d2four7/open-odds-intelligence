@@ -58,7 +58,7 @@ def capable_providers(task: str, sport: str | None = None,
                       market: str | None = None,
                       active_providers=None) -> list[str]:
     """Return capable active providers in operator-configured priority order."""
-    selected = list(active_providers or PROVIDER_CAPABILITIES)
+    selected = list(PROVIDER_CAPABILITIES) if active_providers is None else list(active_providers)
     return [
         name for name in dict.fromkeys(selected)
         if PROVIDER_CAPABILITIES.get(name)
@@ -79,7 +79,7 @@ _TASK_PREFERENCE = {
 def select_preferred_provider(task: str, sport: str | None = None,
                               active_providers=None, available_providers=None) -> str | None:
     """Choose the most request-efficient capable provider for a single task."""
-    active = list(active_providers or PROVIDER_CAPABILITIES)
+    active = list(PROVIDER_CAPABILITIES) if active_providers is None else list(active_providers)
     available = set(available_providers if available_providers is not None else active)
     candidates = capable_providers(task, sport, active_providers=active)
     candidates = [name for name in candidates if name in available]
@@ -89,3 +89,38 @@ def select_preferred_provider(task: str, sport: str | None = None,
         name,
     ))
     return candidates[0] if candidates else None
+
+
+
+def provider_task_decision(task: str, sport: str | None = None,
+                           active_providers=None, available_providers=None) -> dict:
+    """Return a serializable, explainable provider choice for one task/sport."""
+    active = list(PROVIDER_CAPABILITIES) if active_providers is None else list(active_providers)
+    candidates = capable_providers(task, sport, active_providers=active)
+    if available_providers is None:
+        available = list(candidates)
+    else:
+        allowed = set(available_providers)
+        available = [name for name in candidates if name in allowed]
+    selected = select_preferred_provider(
+        task, sport, active_providers=active, available_providers=available
+    )
+    preference = _TASK_PREFERENCE.get(task, ())
+    if selected is None:
+        reason = "No capable provider currently has an available eligible account."
+    elif preference and selected == preference[0]:
+        reason = f"Selected preferred provider {selected} for its task-specific endpoint strategy."
+    elif preference and preference[0] in candidates and preference[0] not in available:
+        reason = f"Preferred provider {preference[0]} is unavailable; selected {selected} as fallback."
+    elif len(available) == 1:
+        reason = f"{selected} is the only available provider implementing this task."
+    else:
+        reason = f"Selected {selected} from the capable providers using configured task priority."
+    return {
+        "task": task,
+        "sport": sport,
+        "candidates": candidates,
+        "available": available,
+        "selected": selected,
+        "reason": reason,
+    }

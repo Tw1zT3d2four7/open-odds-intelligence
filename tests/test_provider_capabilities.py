@@ -68,3 +68,45 @@ def test_player_props_prefers_batched_provider_and_falls_back_when_unavailable()
         active_providers=active,
         available_providers=["the_odds_api"],
     ) is None
+
+
+
+def test_provider_task_decision_explains_preferred_provider_and_fallback():
+    from app.providers.capabilities import provider_task_decision
+
+    preferred = provider_task_decision(
+        "player_props", "basketball_nba",
+        active_providers=["the_odds_api", "oddize"],
+        available_providers=["the_odds_api", "oddize"],
+    )
+    assert preferred["selected"] == "oddize"
+    assert preferred["candidates"] == ["the_odds_api", "oddize"]
+    assert "preferred provider oddize" in preferred["reason"].lower()
+
+    fallback = provider_task_decision(
+        "player_props", "basketball_nba",
+        active_providers=["the_odds_api", "oddize"],
+        available_providers=["the_odds_api"],
+    )
+    assert fallback["selected"] == "the_odds_api"
+    assert "fallback" in fallback["reason"].lower()
+
+    unavailable = provider_task_decision(
+        "scores", "basketball_nba",
+        active_providers=["the_odds_api"],
+        available_providers=["the_odds_api"],
+    )
+    assert unavailable["selected"] is None
+    assert unavailable["candidates"] == []
+
+
+def test_empty_active_provider_list_does_not_expand_to_every_provider():
+    from app.providers.capabilities import capable_providers, provider_task_decision
+
+    assert capable_providers("player_props", "basketball_nba", active_providers=[]) == []
+    decision = provider_task_decision(
+        "alternate_lines", "basketball_nba",
+        active_providers=[], available_providers=[],
+    )
+    assert decision["candidates"] == []
+    assert decision["selected"] is None
