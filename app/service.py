@@ -15,6 +15,7 @@ from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
 from .providers.capabilities import capable_providers, select_preferred_provider
+from .providers.quota_costs import estimate_quota_cost
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -903,6 +904,28 @@ class OddsService:
                         "quotes": quote_count,
                         "prop_quotes": prop_quote_count,
                     }
+                    usage = source_usages[provider_name]
+                    actual_cost = (
+                        usage.get("datapoints_total") if provider_name == "therundown"
+                        else usage.get("requests_last") if provider_name in ("the_odds_api", "oddslink")
+                        else usage.get("credits_cost") if provider_name == "oddize"
+                        else None
+                    )
+                    estimate = estimate_quota_cost(
+                        provider_name, "odds",
+                        markets=config.ODDS_MARKETS,
+                        regions=config.ODDS_REGIONS,
+                        bookmakers=config.ODDS_BOOKMAKERS,
+                        observed_cost=actual_cost,
+                    )
+                    source_coverage[provider_name]["quota"] = {
+                        "unit": estimate.unit,
+                        "estimated_minimum": estimate.minimum,
+                        "estimated_maximum": estimate.maximum,
+                        "confidence": estimate.confidence,
+                        "actual_cost": estimate.minimum if estimate.confidence == "observed" else None,
+                        "basis": estimate.basis,
+                    }
                     # Preserve the non-secret account group on every quote so
                     # mixed free/premium credentials under one provider stay isolated.
                     for source_event in events or []:
@@ -1057,6 +1080,8 @@ class OddsService:
                     "quotes": quote_count,
                     "prop_quotes": prop_quote_count,
                 }
+                if provider_name in source_coverage:
+                    snapshot_coverage[provider_name]["quota"] = source_coverage[provider_name].get("quota", {})
             provider_results_summary[sport_key] = {
                 **provider_results_summary.get(sport_key, {}),
                 "providers_succeeded": successful_providers,
