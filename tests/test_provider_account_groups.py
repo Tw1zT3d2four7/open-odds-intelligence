@@ -301,3 +301,43 @@ def test_service_status_identifies_the_account_behind_latest_quota_meter(tmp_pat
 
     assert status["provider_usage_provider"] == "therundown"
     assert status["provider_usage_key_id"] == "a1b2c3d4e5f6"
+
+
+
+def test_provider_key_status_distinguishes_available_from_eligible(tmp_path, monkeypatch):
+    from app import config
+    from app.database import OddsDatabase
+    from app.service import OddsService
+
+    monkeypatch.setattr(config, "THERUNDOWN_API_KEYS",
+                        "free-account|FreeKey,premium-account|PremiumKey,unknown-account|UnknownKey")
+    monkeypatch.setattr(config, "THERUNDOWN_API_KEY", "")
+    monkeypatch.setattr(config, "ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES",
+                        {"therundown": {"free-account": "free", "premium-account": "premium"}})
+    monkeypatch.setattr(config, "ODDS_PREMIUM_PROVIDER_POLLING_ENABLED", False)
+
+    service = OddsService(OddsDatabase(tmp_path / "account-eligibility-status.sqlite3"))
+    keys = service.status()["provider_keys"]["therundown"]["keys"]
+    by_group = {item["account_group"]: item for item in keys}
+
+    assert by_group["free-account"]["status"] == "available"
+    assert by_group["free-account"]["eligible_for_polling"] is True
+    assert by_group["premium-account"]["status"] == "available"
+    assert by_group["premium-account"]["eligible_for_polling"] is False
+    assert by_group["unknown-account"]["status"] == "available"
+    assert by_group["unknown-account"]["eligible_for_polling"] is False
+    assert by_group["unknown-account"]["access_class"] == "unclassified"
+
+
+
+def test_key_pool_error_identifies_when_only_eligible_keys_are_unavailable():
+    pool = ProviderKeyPool("therundown", ["free-account|FreeKey", "premium-account|PremiumKey"])
+    lease = pool.acquire(allowed_account_groups={"free-account"})
+    pool.mark_failure(lease, status_code=429, message="quota exceeded")
+    try:
+        pool.acquire(allowed_account_groups={"free-account"})
+    except NoAvailableKeys as exc:
+        assert "all eligible configured keys are unavailable" in str(exc)
+        assert "all configured keys are unavailable" not in str(exc)
+    else:
+        raise AssertionError("Expected eligible account cooldown")

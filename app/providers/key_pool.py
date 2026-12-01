@@ -101,7 +101,9 @@ class ProviderKeyPool:
     def acquire(self, allowed_account_groups: set[str] | None = None) -> KeyLease:
         with self._lock:
             if not self._keys:
-                raise NoAvailableKeys(self.provider)
+                raise NoAvailableKeys(
+                    self.provider, eligible_only=allowed_account_groups is not None
+                )
             now = self._clock()
             available = []
             retry_times = []
@@ -118,7 +120,8 @@ class ProviderKeyPool:
                 available.append(index)
             if not available:
                 raise NoAvailableKeys(
-                    self.provider, min(retry_times) if retry_times else None
+                    self.provider, min(retry_times) if retry_times else None,
+                    eligible_only=allowed_account_groups is not None,
                 )
             index = available[0]
             self._cursor = (index + 1) % len(self._keys)

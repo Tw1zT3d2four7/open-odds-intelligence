@@ -518,6 +518,44 @@ class OddsService:
             for name in self.active_provider_names()
         )
 
+    def _provider_key_status_with_access(self):
+        """Expose both raw key health and whether tier policy permits polling it."""
+        result = {}
+        for provider_name, pool in self._provider_key_pools.items():
+            pool_status = pool.status()
+            account_overrides = config.ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES.get(provider_name)
+            provider_class = config.ODDS_PROVIDER_ACCESS_CLASSES.get(provider_name, "restricted")
+            for key_status in pool_status.get("keys", []):
+                group = key_status.get("account_group")
+                access_class = (
+                    account_overrides.get(group)
+                    if account_overrides is not None
+                    else provider_class
+                )
+                eligible = (
+                    access_class == "free"
+                    or (
+                        access_class == "premium"
+                        and config.ODDS_PREMIUM_PROVIDER_POLLING_ENABLED
+                    )
+                )
+                key_status["access_class"] = access_class or "unclassified"
+                key_status["eligible_for_polling"] = bool(eligible)
+                if eligible:
+                    key_status["polling_reason"] = "Eligible under current provider access policy."
+                elif access_class == "premium":
+                    key_status["polling_reason"] = "Premium account polling is disabled."
+                elif access_class is None:
+                    key_status["polling_reason"] = (
+                        "Account group is not classified in ODDS_PROVIDER_ACCOUNT_ACCESS_CLASSES."
+                    )
+                else:
+                    key_status["polling_reason"] = (
+                        "Provider account class is restricted from polling."
+                    )
+            result[provider_name] = pool_status
+        return result
+
     def status(self):
         stored = self.db.snapshot_status()
         now = datetime.now(timezone.utc)
@@ -585,9 +623,7 @@ class OddsService:
                 "provider_usage_provider": self.db.get_state("provider_usage_provider"),
                 "provider_usage_key_id": self.db.get_state("provider_usage_key_fingerprint"),
                 "provider_coverage": self._last_provider_results,
-                "provider_keys": {
-                    name: pool.status() for name, pool in self._provider_key_pools.items()
-                },
+                "provider_keys": self._provider_key_status_with_access(),
                 "simulation_results": self._simulation_results_status,
                 "player_props": self._player_props_status,
                 "auto_refresh_schedule": self.auto_refresh_schedule(),

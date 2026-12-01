@@ -325,7 +325,8 @@ function renderProviderStatus(health){
    if(usage.period_resets_at)quota.push("Resets "+usage.period_resets_at);
    if(usage.monthly_reset)quota.push("Resets "+usage.monthly_reset);
    const status=key.status||"unknown",pill=status==="available"?"good":status==="disabled"?"bad":"warn";
-   return '<div class="provider-key"><span>Key '+escapeHtml(String(key.key_id||"").slice(0,8))+' · '+escapeHtml(key.account_group||"default")+'</span> <span class="pill '+pill+'">'+escapeHtml(status)+'</span><small>'+escapeHtml(quota.join(" · ")||"Quota not reported yet")+'</small>'+(key.retry_in_seconds>0?'<small>Retry in '+escapeHtml(key.retry_in_seconds)+'s</small>':"")+(key.last_error?'<small class="warn">'+escapeHtml(key.last_error)+'</small>':"")+'</div>';
+   const accessLabel=key.eligible_for_polling?"Eligible to poll · "+(key.access_class||"unknown"):"Not eligible to poll · "+(key.access_class||"unclassified");
+   return '<div class="provider-key"><span>Key '+escapeHtml(String(key.key_id||"").slice(0,8))+' · '+escapeHtml(key.account_group||"default")+'</span> <span class="pill '+pill+'">'+escapeHtml(status)+'</span><small class="'+(key.eligible_for_polling?"":"warn")+'">'+escapeHtml(accessLabel)+'</small><small>'+escapeHtml(quota.join(" · ")||"Quota not reported yet")+'</small>'+(key.polling_reason?'<small>'+escapeHtml(key.polling_reason)+'</small>':"")+(key.retry_in_seconds>0?'<small>Retry in '+escapeHtml(key.retry_in_seconds)+'s</small>':"")+(key.last_error?'<small class="warn">'+escapeHtml(key.last_error)+'</small>':"")+'</div>';
   }).join("");
   const isSelected=selected.includes(name);
   const configured=pool.configured??Boolean(pool.configured_keys);
