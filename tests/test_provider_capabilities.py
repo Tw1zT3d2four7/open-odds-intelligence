@@ -98,6 +98,17 @@ def test_provider_task_decision_explains_preferred_provider_and_fallback():
     )
     assert unavailable["selected"] is None
     assert unavailable["candidates"] == []
+    assert "no active provider implements" in unavailable["reason"].lower()
+
+    unavailable_account = provider_task_decision(
+        "player_props", "basketball_nba",
+        active_providers=["oddize", "the_odds_api"],
+        available_providers=[],
+        available_account_groups={},
+    )
+    assert unavailable_account["selected"] is None
+    assert unavailable_account["candidates"] == ["oddize", "the_odds_api"]
+    assert "none has an available account" in unavailable_account["reason"].lower()
 
 
 def test_empty_active_provider_list_does_not_expand_to_every_provider():
