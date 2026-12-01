@@ -112,7 +112,7 @@ def test_player_props_cooldown_survives_service_restart(tmp_path, monkeypatch):
 
     class FakeProvider:
         name = "fake"
-        usage = {}
+        usage = {"requests_remaining": "100", "requests_used": "0"}
         def __init__(self, *args, **kwargs):
             pass
         def fetch_odds(self, sport):
