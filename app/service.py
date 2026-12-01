@@ -1013,43 +1013,72 @@ class OddsService:
                             and not oddize_quota_blocked
                             and provider_name in capable_providers(
                                 "alternate_lines", sport_key, active_providers=[provider_name]
-                            ) and self._provider_task_due(
-                                provider_name, "alternate_lines", sport_key,
-                                config.ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS,
                             )):
-                        alt_usage_before = dict(provider.usage)
-                        try:
-                            oddize_alts = provider.fetch_alternate_lines(
-                                sport_key, events,
-                                max_events=config.ODDIZE_ALT_EVENTS_PER_REFRESH,
-                            )
-                            self._record_provider_key_usage(
-                                provider_name, pool, lease, provider.usage
-                            )
-                            self._remember_provider_usage(
-                                provider.usage, provider_name, lease.fingerprint
-                            )
-                        except ProviderError as alt_error:
-                            self._record_provider_key_usage(
-                                provider_name, pool, lease, provider.usage
-                            )
-                            pool.mark_failure(
-                                lease,
-                                status_code=getattr(alt_error, "status_code", None),
-                                message=str(alt_error),
-                                retry_after_seconds=getattr(alt_error, "retry_after", None),
-                            )
-                            provider_errors.append(
-                                f"{sport_key} / {provider_name} alternate lines: {alt_error}"
-                            )
-                        if oddize_alts and oddize_alts.get("events_requested"):
-                            task_quota_usage.setdefault(provider_name, {})["alternate_lines"] = (
-                                record_task_quota(
-                                    provider_name, "alternate_lines", alt_usage_before, provider,
-                                    events=int(oddize_alts.get("events_requested") or 0),
-                                    alternate_types=2,
+                        alt_event_count = min(
+                            len(events), config.ODDIZE_ALT_EVENTS_PER_REFRESH
+                        )
+                        alt_estimate = estimate_quota_cost(
+                            provider_name, "alternate_lines",
+                            events=alt_event_count, alternate_types=2,
+                        )
+                        alt_floors = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
+                            provider_name, {}
+                        )
+                        alt_floor = alt_floors.get(
+                            lease.account_group, alt_floors.get("default", {})
+                        )
+                        alt_plan = plan_requests(
+                            "alternate_lines", sport_key, [RequestCandidate(
+                                provider=provider_name,
+                                quota_unit="credits",
+                                estimated_cost=alt_estimate.maximum,
+                                remaining=provider.usage.get("credits_remaining"),
+                                reserve=int(alt_floor.get("credits_remaining", 0) or 0),
+                                marginal_coverage=alt_event_count * 2,
+                                priority=0,
+                                account_group=lease.account_group,
+                            )],
+                        )
+                        alt_decision["planner"] = alt_plan
+                        if alt_plan["selected"] and self._provider_task_due(
+                            provider_name, "alternate_lines", sport_key,
+                            config.ODDIZE_ALTS_REFRESH_INTERVAL_SECONDS,
+                        ):
+                            alt_usage_before = dict(provider.usage)
+                            try:
+                                oddize_alts = provider.fetch_alternate_lines(
+                                    sport_key, events,
+                                    max_events=config.ODDIZE_ALT_EVENTS_PER_REFRESH,
                                 )
-                            )
+                                self._record_provider_key_usage(
+                                    provider_name, pool, lease, provider.usage
+                                )
+                                self._remember_provider_usage(
+                                    provider.usage, provider_name, lease.fingerprint
+                                )
+                            except ProviderError as alt_error:
+                                self._record_provider_key_usage(
+                                    provider_name, pool, lease, provider.usage
+                                )
+                                pool.mark_failure(
+                                    lease,
+                                    status_code=getattr(alt_error, "status_code", None),
+                                    message=str(alt_error),
+                                    retry_after_seconds=getattr(alt_error, "retry_after", None),
+                                )
+                                provider_errors.append(
+                                    f"{sport_key} / {provider_name} alternate lines: {alt_error}"
+                                )
+                            if oddize_alts and oddize_alts.get("events_requested"):
+                                task_quota_usage.setdefault(provider_name, {})["alternate_lines"] = (
+                                    record_task_quota(
+                                        provider_name, "alternate_lines", alt_usage_before, provider,
+                                        events=int(oddize_alts.get("events_requested") or 0),
+                                        alternate_types=2,
+                                    )
+                                )
+                        elif not alt_plan["selected"]:
+                            alt_decision["reason"] = alt_plan["reason"]
                     if (events and config.PLAYER_PROPS_ENABLED
                             and sport_key == config.PLAYER_PROPS_SPORT
                             and provider_name == props_provider == "the_odds_api"
