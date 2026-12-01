@@ -16,6 +16,7 @@ from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
 from .providers.capabilities import capable_providers, provider_task_decision
 from .providers.quota_costs import estimate_quota_cost, usage_cost_total, usage_cost_delta
+from .providers.request_planner import RequestCandidate, plan_requests
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -369,11 +370,14 @@ class OddsService:
             item["account_group"] for item in pool.status().get("keys", [])
         }
 
-    def _fetch_provider_odds_with_rotation(self, provider_name, sport):
+    def _fetch_provider_odds_with_rotation(self, provider_name, sport,
+                                           preferred_account_groups=None):
         pool = self._provider_key_pools.get(provider_name)
         if pool is None or not pool.configured:
             raise ProviderError(f"No API keys configured for provider: {provider_name}")
         allowed_account_groups = self._eligible_provider_account_groups(provider_name)
+        if preferred_account_groups is not None:
+            allowed_account_groups &= set(preferred_account_groups)
         if not allowed_account_groups:
             raise ProviderError(
                 f"No provider account groups are eligible for polling: {provider_name}"
@@ -775,7 +779,87 @@ class OddsService:
                 available_providers=props_available,
                 available_account_groups=props_account_groups,
             )
-            props_provider = props_decision["selected"]
+            # Compare candidates using the fraction of each account's own
+            # remaining allowance, never raw credits vs requests. Unknown
+            # balances/costs are held rather than guessed.
+            props_plan_candidates = []
+            props_max_events = (
+                config.ODDIZE_ALT_EVENTS_PER_REFRESH
+                if config.ODDIZE_ALT_EVENTS_PER_REFRESH > 0
+                else config.PLAYER_PROPS_MAX_EVENTS
+            )
+            props_market_count = len([
+                item for item in config.PLAYER_PROPS_MARKETS.split(",")
+                if item.strip()
+            ])
+            for candidate_priority, candidate_provider in enumerate(props_candidates):
+                candidate_pool = self._provider_key_pools.get(candidate_provider)
+                if candidate_pool is None:
+                    continue
+                if candidate_provider == "oddize":
+                    quota_unit = "credits"
+                    remaining_field = "credits_remaining"
+                    estimated_cost = 2 * config.ODDIZE_PROP_TYPES_PER_REFRESH
+                    coverage_units = min(props_max_events, 10) * config.ODDIZE_PROP_TYPES_PER_REFRESH
+                elif candidate_provider == "the_odds_api":
+                    quota_unit = "requests"
+                    remaining_field = "requests_remaining"
+                    estimated_cost = (
+                        props_market_count * len(config.ODDS_REGIONS.split(","))
+                        * config.PLAYER_PROPS_MAX_EVENTS
+                    )
+                    coverage_units = props_market_count * config.PLAYER_PROPS_MAX_EVENTS
+                else:
+                    continue
+                key_rows = [
+                    row for row in candidate_pool.status().get("keys", [])
+                    if row.get("status") == "available"
+                    and row.get("account_group") in props_account_groups.get(candidate_provider, [])
+                ]
+                by_group = {}
+                for row in key_rows:
+                    by_group.setdefault(row["account_group"], []).append(row)
+                for account_group, group_rows in by_group.items():
+                    observed = [
+                        row.get("usage", {}).get(remaining_field)
+                        for row in group_rows
+                    ]
+                    # A group may contain multiple credentials sharing one
+                    # allowance. Use the most conservative observed balance.
+                    if not observed or any(value is None for value in observed):
+                        remaining = None
+                    else:
+                        try:
+                            remaining = min(int(value) for value in observed)
+                        except (TypeError, ValueError, OverflowError):
+                            remaining = None
+                    floors = config.ODDS_PROVIDER_ACCOUNT_QUOTA_FLOORS.get(
+                        candidate_provider, {}
+                    )
+                    floor = floors.get(account_group, floors.get("default", {}))
+                    reserve = int(floor.get(remaining_field, 0) or 0)
+                    props_plan_candidates.append(RequestCandidate(
+                        provider=candidate_provider,
+                        quota_unit=quota_unit,
+                        estimated_cost=estimated_cost,
+                        remaining=remaining,
+                        reserve=reserve,
+                        marginal_coverage=coverage_units,
+                        priority=candidate_priority,
+                        account_group=account_group,
+                    ))
+            props_plan = plan_requests(
+                "player_props", sport_key, props_plan_candidates
+            )
+            planned = props_plan["selected"][0] if props_plan["selected"] else None
+            props_provider = planned["provider"] if planned else None
+            props_account_group = planned["account_group"] if planned else None
+            props_decision["selected"] = props_provider
+            props_decision["planner"] = props_plan
+            if planned:
+                props_decision["reason"] = planned["reason"]
+            else:
+                props_decision["reason"] = props_plan["reason"]
             odds_candidates = capable_providers(
                 "odds", sport_key, active_providers=provider_names
             )
@@ -852,8 +936,14 @@ class OddsService:
                     skipped_unconfigured.append(provider_name)
                     continue
                 try:
+                    preferred_groups = (
+                        {props_account_group}
+                        if provider_name == props_provider and props_account_group
+                        else None
+                    )
                     events, provider, lease = self._fetch_provider_odds_with_rotation(
-                        provider_name, sport_key
+                        provider_name, sport_key,
+                        preferred_account_groups=preferred_groups,
                     )
                     source_usages[provider_name] = dict(getattr(provider, "usage", {}) or {})
                     self._remember_provider_usage(
