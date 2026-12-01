@@ -52,3 +52,14 @@ def test_planner_is_deterministic_on_ties_using_priority_then_provider():
         RequestCandidate("oddize", "credits", 1, 100, 0, 1, 1),
     ])
     assert result["selected"][0]["provider"] == "oddize"
+
+
+def test_multiple_requests_share_one_account_budget_and_respect_reserve():
+    result = plan_requests("odds", "basketball_nba", [
+        RequestCandidate("oddize", "credits", 6, 10, 2, 8, 0, "shared"),
+        RequestCandidate("oddize", "credits", 4, 10, 2, 7, 1, "shared"),
+    ], allow_multiple=True)
+    assert len(result["selected"]) == 1
+    assert result["selected"][0]["estimated_cost"] == 6
+    assert any("combined planned requests" in item["reason"].lower()
+               for item in result["rejected"])
