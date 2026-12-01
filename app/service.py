@@ -582,6 +582,8 @@ class OddsService:
                 "stored_snapshots": stored["snapshots"], "stored_events": stored["events"],
                 "stored_bookmakers": stored.get("bookmakers", 0),
                 "provider_usage": self._provider_usage,
+                "provider_usage_provider": self.db.get_state("provider_usage_provider"),
+                "provider_usage_key_id": self.db.get_state("provider_usage_key_fingerprint"),
                 "provider_coverage": self._last_provider_results,
                 "provider_keys": {
                     name: pool.status() for name, pool in self._provider_key_pools.items()
