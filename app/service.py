@@ -15,7 +15,7 @@ from .providers.merge import merge_provider_snapshot
 from .providers.oddize import OddizeProvider
 from .providers.oddslink import OddsLinkProvider
 from .providers.capabilities import capable_providers, provider_task_decision
-from .providers.quota_costs import estimate_quota_cost
+from .providers.quota_costs import estimate_quota_cost, usage_cost_total
 ODDIZE_SUPPORTED_SPORTS = frozenset(OddizeProvider.SPORTS)
 ODDSLINK_SUPPORTED_SPORTS = frozenset(OddsLinkProvider.SPORTS)
 from .markets import analyze_markets
@@ -966,12 +966,7 @@ class OddsService:
                         "prop_quotes": prop_quote_count,
                     }
                     usage = source_usages[provider_name]
-                    actual_cost = (
-                        usage.get("datapoints_total") if provider_name == "therundown"
-                        else usage.get("requests_last") if provider_name in ("the_odds_api", "oddslink")
-                        else usage.get("credits_cost") if provider_name == "oddize"
-                        else None
-                    )
+                    actual_cost = usage_cost_total(provider_name, usage)
                     estimate = estimate_quota_cost(
                         provider_name, "odds",
                         markets=config.ODDS_MARKETS,

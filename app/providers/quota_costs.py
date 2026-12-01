@@ -122,3 +122,24 @@ def estimate_quota_cost(
         provider, task, "unknown", None, None, "unknown",
         "No verified cost model is available for this provider/task.",
     )
+
+
+
+def usage_cost_total(provider: str, usage: dict | None) -> int | None:
+    """Return cumulative observed cost in the provider's native quota unit."""
+    usage = usage or {}
+    keys = {
+        "therundown": ("datapoints_cost_total", "datapoints_total"),
+        "the_odds_api": ("requests_cost_total", "requests_last"),
+        "oddize": ("credits_cost_total", "credits_cost"),
+        "oddslink": ("requests_cost_total", "requests_last"),
+    }.get(provider, ())
+    for key in keys:
+        value = usage.get(key)
+        if value is None:
+            continue
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError, OverflowError):
+            continue
+    return None

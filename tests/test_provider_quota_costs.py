@@ -1,4 +1,4 @@
-from app.providers.quota_costs import estimate_quota_cost
+from app.providers.quota_costs import estimate_quota_cost, usage_cost_total
 
 
 def test_the_odds_api_cost_is_bounded_by_unique_markets_and_regions():
@@ -59,3 +59,21 @@ def test_unknown_provider_task_fails_closed():
     estimate = estimate_quota_cost("unknown", "unknown_task")
     assert not estimate.is_bounded
     assert estimate.unit == "unknown"
+
+
+
+def test_usage_cost_total_prefers_cumulative_provider_metering():
+    assert usage_cost_total(
+        "oddize", {"credits_cost_total": 7, "credits_cost": 2}
+    ) == 7
+    assert usage_cost_total(
+        "the_odds_api", {"requests_cost_total": 5, "requests_last": "1"}
+    ) == 5
+    assert usage_cost_total(
+        "therundown", {"datapoints_cost_total": 13, "datapoints_total": "8"}
+    ) == 13
+
+
+def test_usage_cost_total_falls_back_to_last_response_and_unknown_stays_unknown():
+    assert usage_cost_total("oddslink", {"requests_last": "1"}) == 1
+    assert usage_cost_total("therundown", {}) is None
