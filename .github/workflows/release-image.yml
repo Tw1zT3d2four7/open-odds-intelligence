@@ -2,7 +2,7 @@ name: Build and publish release image
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, dev-overhaul]
   workflow_dispatch:
 
 # Keep the published image tags intentionally simple: main publishes :latest
@@ -94,6 +94,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
+            type=raw,value=dev-overhaul,enable=${{ github.ref == 'refs/heads/dev-overhaul' }}
 
       - name: Build and push release image
         uses: docker/build-push-action@v6

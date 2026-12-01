@@ -1,5 +1,6 @@
 """OddsLink free-tier adapter: every listed book, pre-match markets, no paid props."""
 import json
+import hashlib
 import threading
 import time
 from datetime import datetime, timezone
@@ -32,6 +33,7 @@ class OddsLinkProvider:
     _tennis_cache_lock = threading.Lock()
     _tennis_cache_at = 0.0
     _tennis_cache_payload = None
+    _tennis_cache_key_fingerprint = None
     TENNIS_CACHE_SECONDS = 10.0
 
     def __init__(self, api_key: str):
@@ -211,7 +213,11 @@ class OddsLinkProvider:
             # request. Cache briefly so the two app leagues share that call.
             with self._tennis_cache_lock:
                 now = time.monotonic()
+                key_fingerprint = hashlib.sha256(
+                    self.api_key.encode("utf-8")
+                ).hexdigest()
                 if (self._tennis_cache_payload is not None
+                        and self._tennis_cache_key_fingerprint == key_fingerprint
                         and now - self._tennis_cache_at <= self.TENNIS_CACHE_SECONDS):
                     payload = self._tennis_cache_payload
                 else:
@@ -227,6 +233,7 @@ class OddsLinkProvider:
                         )
                     payload = self._request(f"/sports/{api_sport}/odds", params)
                     type(self)._tennis_cache_payload = payload
+                    type(self)._tennis_cache_key_fingerprint = key_fingerprint
                     type(self)._tennis_cache_at = time.monotonic()
         else:
             remaining = self.fetch_usage()

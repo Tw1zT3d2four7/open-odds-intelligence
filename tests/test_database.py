@@ -1,4 +1,7 @@
 import pytest
+import threading
+
+from app.sqlite_write_lock import database_write_lock
 
 from app.database import OddsDatabase
 
@@ -1542,3 +1545,27 @@ def test_completed_odds_retention_removes_expired_quotes_but_keeps_future_and_un
     assert clv_count == 1
 
 
+
+
+
+def test_database_state_writes_share_the_path_lock(tmp_path):
+    path = tmp_path / "serialized.sqlite3"
+    db = OddsDatabase(path)
+    started = threading.Event()
+    completed = threading.Event()
+
+    def write_state():
+        started.set()
+        db.set_state("serialized-write", "complete")
+        completed.set()
+
+    with database_write_lock(path):
+        worker = threading.Thread(target=write_state)
+        worker.start()
+        assert started.wait(timeout=1)
+        assert not completed.wait(timeout=0.05)
+
+    assert completed.wait(timeout=2)
+    worker.join(timeout=2)
+    assert not worker.is_alive()
+    assert db.get_state("serialized-write") == "complete"

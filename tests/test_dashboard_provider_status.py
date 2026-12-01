@@ -34,3 +34,31 @@ def test_private_admin_overview_renders_account_group_quota_telemetry():
     assert "quota_floor_triggered" in html
     assert "quota_floors" in html
     assert "premium_provider_polling_enabled" in html
+
+
+
+def test_admin_workspace_renders_task_decisions_and_task_quota_costs():
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert 'id="providerDecisionSummary"' in html
+    assert "sportData.provider_decisions" in html
+    assert "sportData.task_quota_usage" in html
+    assert "available_account_groups" in html
+    assert 'if(isAdminWorkspace)renderProviderStatus(health)' in html
+    assert "body.subscriber-workspace #providerPanel" in html
+
+
+
+def test_admin_provider_task_panel_shows_core_odds_quota_metering():
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert 'if(task==="odds")' in html
+    assert "providerCoverage.quota" in html
+    assert "quota.actual_cost" in html
+    assert "quota.estimated_maximum" in html
+
+
+
+def test_latest_quota_meter_is_labeled_as_one_account_not_provider_wide():
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert "Latest "+'"+quotaProvider+" response' in html
+    assert "quotaKey" in html
+    assert "(other accounts shown below)" in html
