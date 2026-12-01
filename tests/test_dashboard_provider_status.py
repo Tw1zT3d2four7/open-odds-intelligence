@@ -45,3 +45,12 @@ def test_admin_workspace_renders_task_decisions_and_task_quota_costs():
     assert "available_account_groups" in html
     assert 'if(isAdminWorkspace)renderProviderStatus(health)' in html
     assert "body.subscriber-workspace #providerPanel" in html
+
+
+
+def test_admin_provider_task_panel_shows_core_odds_quota_metering():
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text()
+    assert 'if(task==="odds")' in html
+    assert "providerCoverage.quota" in html
+    assert "quota.actual_cost" in html
+    assert "quota.estimated_maximum" in html

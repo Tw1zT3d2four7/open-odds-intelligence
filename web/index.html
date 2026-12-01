@@ -347,11 +347,20 @@ function renderProviderStatus(health){
    const chosen=Array.isArray(decision.selected)?decision.selected:(decision.selected?[decision.selected]:[]);
    const selectedText=chosen.map(name=>labels[name]||name).join(", ")||"None currently available";
    const accounts=Object.entries(decision.available_account_groups||{}).map(([name,groups])=>(labels[name]||name)+": "+(groups||[]).join(", ")).join(" · ")||"No eligible account currently available";
-   const quotaLines=Object.entries(sportData.task_quota_usage||{}).flatMap(([name,tasks])=>Object.entries(tasks||{}).filter(([taskName])=>taskName===task).map(([,usage])=>{
+   let quotaLines=Object.entries(sportData.task_quota_usage||{}).flatMap(([name,tasks])=>Object.entries(tasks||{}).filter(([taskName])=>taskName===task).map(([,usage])=>{
     const value=usage.actual_cost!==null&&usage.actual_cost!==undefined?usage.actual_cost:usage.estimated_maximum;
     const kind=usage.actual_cost!==null&&usage.actual_cost!==undefined?"actual":"estimated max";
     return (labels[name]||name)+": "+(value===null||value===undefined?"unknown":value)+" "+(usage.unit||"units")+" ("+kind+")";
    }));
+   if(task==="odds"){
+    Object.entries(sportData.provider_coverage||{}).forEach(([name,providerCoverage])=>{
+     if(!chosen.includes(name))return;
+     const quota=providerCoverage.quota||{};
+     const actual=quota.actual_cost!==null&&quota.actual_cost!==undefined;
+     const value=actual?quota.actual_cost:quota.estimated_maximum;
+     quotaLines.push((labels[name]||name)+": "+(value===null||value===undefined?"unknown":value)+" "+(quota.unit||"units")+" ("+(actual?"actual":"estimated max")+")");
+    });
+   }
    decisionRows.push('<div class="provider-decision"><div class="provider-decision-head"><strong>'+escapeHtml(sport)+' · '+escapeHtml(taskLabels[task]||task)+'</strong><span class="pill '+(chosen.length?"good":"warn")+'">Selected: '+escapeHtml(selectedText)+'</span></div><small>Available accounts: '+escapeHtml(accounts)+'</small><small>Reason: '+escapeHtml(decision.reason||"No decision reason recorded.")+'</small>'+(quotaLines.length?'<small>Quota: '+escapeHtml(quotaLines.join(" · "))+'</small>':"")+'</div>');
   });
  });

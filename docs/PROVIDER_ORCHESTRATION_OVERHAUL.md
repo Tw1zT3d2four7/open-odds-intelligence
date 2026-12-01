@@ -51,8 +51,9 @@ shows capable candidates, currently available eligible account groups,
 selected provider(s), and the reason. Only non-secret account-group labels are
 recorded; API keys and credential fingerprints are never included. Core odds queries each eligible available source
 once because sources add complementary sportsbook coverage; specialized tasks
-use task-specific preference and fallback rules. The subscriber-safe status
-projection omits these operational diagnostics.
+use task-specific preference and fallback rules. The admin workspace renders these decisions alongside per-task quota usage
+and core-odds provider quota metering. The subscriber-safe status projection
+omits these operational diagnostics.
 
 ### 3. Quota/account ledger
 
