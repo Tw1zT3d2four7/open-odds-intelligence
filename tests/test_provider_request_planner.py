@@ -14,7 +14,7 @@ def test_planner_prefers_more_marginal_coverage_per_fraction_of_quota():
 
 def test_planner_keeps_native_units_and_does_not_compare_raw_costs():
     result = plan_requests("player_props", "basketball_nba", [
-        RequestCandidate("oddize", "credits", 6, 600, 0, 10),
+        RequestCandidate("oddize", "credits", 12, 600, 0, 10),
         RequestCandidate("the_odds_api", "requests", 2, 200, 0, 10),
     ])
     assert result["selected"][0]["provider"] == "the_odds_api"
