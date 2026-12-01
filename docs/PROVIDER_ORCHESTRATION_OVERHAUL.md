@@ -110,9 +110,22 @@ The Odds API props estimate remains a returned-market upper bound unless
 per-response headers provide the actual total. Failed or unmetered calls are
 not mislabeled as zero-cost.
 
-These estimates are not yet a substitute for the full marginal-coverage
-planner. They provide a tested, explainable cost layer for the next integration
-step; provider-reported actual usage always takes precedence.
+The deterministic request planner is implemented in
+`app/providers/request_planner.py`. It ranks optional task requests by
+marginal coverage per fraction of the candidate account's usable remaining
+allowance. It never compares raw credits, requests, and datapoints; each cost
+is normalized only against the remaining balance in that same native unit.
+Unknown cost or balance, zero marginal coverage, and reserve breaches fail
+closed. Player-props planning uses the provider's endpoint shape (Oddize's
+batched prop-type calls versus The Odds API's event-by-event calls), then pins
+the selected eligible account group for the baseline fetch so the subsequent
+optional task uses the account whose quota was evaluated. The plan and rejected
+candidate reasons are attached to the per-sport admin provider decision.
+
+Core odds intentionally remain multi-source: each eligible source can add
+distinct sportsbook prices and is merged with provenance. Specialized tasks
+use the planner to choose the most efficient eligible request rather than
+polling every provider. Provider-reported actual usage remains authoritative.
 
 ## Implementation sequence and acceptance gates
 
