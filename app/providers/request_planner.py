@@ -57,7 +57,24 @@ def plan_requests(task: str, sport: str, candidates: Iterable[RequestCandidate],
         ranked.append((efficiency, item.priority, item.provider, item, quota_fraction))
 
     ranked.sort(key=lambda row: (-row[0], row[1], row[2], row[3].account_group or ""))
-    selected = ranked if allow_multiple else ranked[:1]
+    selected = []
+    consumed = {}
+    for row in ranked:
+        score, _priority, _provider, item, fraction = row
+        if not allow_multiple and selected:
+            break
+        budget_key = (item.provider, item.account_group, item.quota_unit)
+        usable_budget = max(0, item.remaining - item.reserve)
+        already_planned = consumed.get(budget_key, 0)
+        if item.estimated_cost > usable_budget - already_planned:
+            rejected.append({
+                "provider": item.provider,
+                "account_group": item.account_group,
+                "reason": "Combined planned requests would breach the account reserve.",
+            })
+            continue
+        selected.append(row)
+        consumed[budget_key] = already_planned + item.estimated_cost
     return {
         "task": task,
         "sport": sport,
