@@ -882,7 +882,7 @@ class OddsService:
                                 "next_refresh_seconds": remaining,
                                 "refresh_interval_seconds": config.PLAYER_PROPS_REFRESH_INTERVAL_SECONDS,
                             }
-                    source_usages[provider_name] = dict(getattr(provider, "usage", {}) or {})
+                    # Keep the baseline odds response usage for odds coverage and limits;\n                    # optional props/alts calls update the key ledger separately.\n                    source_usages.setdefault(provider_name, dict(getattr(provider, "usage", {}) or {}))
                     books_seen, markets_seen = set(), set()
                     quote_count = prop_quote_count = 0
                     for source_event in events:
