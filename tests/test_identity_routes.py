@@ -1753,3 +1753,95 @@ def test_admin_notification_overview_is_mfa_protected_and_aggregate_only(tmp_pat
     assert "lease-hash-never-return" not in response.text
     assert "idempotency-pending" not in response.text
     assert "provider_message_id" not in response.text
+
+
+def test_suite_admin_session_introspection_requires_service_secret_and_active_mfa_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MFA_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    monkeypatch.setenv("SUITE_SSO_CLIENT_SECRET", "suite-service-secret-" + "x" * 64)
+    harness = IdentityRouteHarness(tmp_path, monkeypatch)
+    identity_id = harness.store.provision_administrator(
+        "suite-admin@example.test", "a strong suite administrator password 123"
+    )
+    uri = harness.store.start_administrator_mfa_enrollment(identity_id)
+    totp = pyotp.TOTP(pyotp.parse_uri(uri).secret)
+    harness.store.confirm_administrator_mfa_enrollment(identity_id, totp.now())
+    code = totp.at(int(time.time()) + 30)
+    login = harness.post("/admin/auth/login", {
+        "email": "suite-admin@example.test",
+        "password": "a strong suite administrator password 123",
+        "totp_code": code,
+    })
+    assert login.status_code == 200
+    token = harness.client.cookies.get("__Host-ooi_admin")
+    assert token
+
+    verified = harness.client.post(
+        "/internal/suite/admin-session",
+        json={"session_token": token},
+        headers={"authorization": "Bearer " + "suite-service-secret-" + "x" * 64},
+    )
+    assert verified.status_code == 200
+    assert verified.json()["account_type"] == "administrator"
+    assert verified.json()["identity_id"] == identity_id
+    assert verified.json()["session_id"]
+
+    invalid_client = harness.client.post(
+        "/internal/suite/admin-session",
+        json={"session_token": token},
+        headers={"authorization": "Bearer wrong"},
+    )
+    assert invalid_client.status_code == 401
+
+    harness.store.revoke_session(token, actor_identity_id=identity_id)
+    revoked = harness.client.post(
+        "/internal/suite/admin-session",
+        json={"session_token": token},
+        headers={"authorization": "Bearer " + "suite-service-secret-" + "x" * 64},
+    )
+    assert revoked.status_code == 401
+
+
+def test_suite_admin_session_introspection_rejects_subscriber_session(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUITE_SSO_CLIENT_SECRET", "suite-service-secret-" + "x" * 64)
+    harness = IdentityRouteHarness(tmp_path, monkeypatch)
+    subscriber_id = harness.store.create_subscriber(
+        "suite-subscriber@example.test", "a strong subscriber password 123"
+    )
+    verification = harness.store.create_email_verification_challenge("suite-subscriber@example.test")
+    assert harness.store.consume_email_verification_challenge(verification)
+    token, _ = harness.store.create_session(subscriber_id)
+    response = harness.client.post(
+        "/internal/suite/admin-session",
+        json={"session_token": token},
+        headers={"authorization": "Bearer " + "suite-service-secret-" + "x" * 64},
+    )
+    assert response.status_code == 401
+
+
+def test_existing_mfa_admin_session_is_reused_for_suite_login_return(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MFA_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    harness = IdentityRouteHarness(tmp_path, monkeypatch)
+    identity_id = harness.store.provision_administrator(
+        "suite-return-admin@example.test", "a strong suite return password 123"
+    )
+    uri = harness.store.start_administrator_mfa_enrollment(identity_id)
+    totp = pyotp.TOTP(pyotp.parse_uri(uri).secret)
+    harness.store.confirm_administrator_mfa_enrollment(identity_id, totp.now())
+    login_code = totp.at(int(time.time()) + 30)
+    login = harness.post("/admin/auth/login", {
+        "email": "suite-return-admin@example.test",
+        "password": "a strong suite return password 123",
+        "totp_code": login_code,
+    })
+    assert login.status_code == 200
+
+    returned = harness.client.get("/admin/login?next=/sports-edge/admin", follow_redirects=False)
+    assert returned.status_code == 303
+    assert returned.headers["location"] == "/sports-edge/admin"
+
+    rejected = harness.client.get(
+        "/admin/login?next=https://attacker.example/",
+        follow_redirects=False,
+    )
+    assert rejected.status_code == 303
+    assert rejected.headers["location"] == "/admin"

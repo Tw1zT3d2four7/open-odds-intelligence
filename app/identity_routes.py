@@ -7,6 +7,8 @@ mode-aware session, entitlement, and CSRF dependencies.
 from __future__ import annotations
 
 import hashlib
+import hmac
+import os
 import html
 import logging
 import sqlite3
@@ -18,7 +20,7 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from cryptography.fernet import Fernet
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import config
@@ -144,7 +146,35 @@ def subscriber_registration_page():
 
 
 @router.get("/admin/login", response_class=HTMLResponse)
-def administrator_login_page():
+def administrator_login_page(
+    request: Request,
+    store: IdentityStore = Depends(get_identity_store),
+):
+    """Reuse an existing central admin session instead of prompting again."""
+    token = request.cookies.get(ADMINISTRATOR_COOKIE, "")
+    if token:
+        try:
+            active = store.get_session(token)
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="Administrator authentication is temporarily unavailable.",
+            ) from None
+        if active and active.get("account_type") == "administrator":
+            destination = request.query_params.get("next", "/admin")
+            parsed = urlsplit(destination)
+            if (
+                not isinstance(destination, str)
+                or not destination.startswith("/")
+                or destination.startswith("//")
+                or "\\" in destination
+                or parsed.scheme
+                or parsed.netloc
+                or parsed.username is not None
+                or parsed.password is not None
+            ):
+                destination = "/admin"
+            return RedirectResponse(destination, status_code=303)
     return _render_auth_page()
 
 
@@ -1749,3 +1779,53 @@ def administrator_logout(
     clear_session_cookie(response, "administrator")
     clear_csrf_cookie(response)
     return {"ok": True}
+
+
+class SuiteAdminSessionInput(StrictModel):
+    session_token: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/internal/suite/admin-session")
+def suite_admin_session(
+    payload: SuiteAdminSessionInput,
+    request: Request,
+    store: IdentityStore = Depends(get_identity_store),
+):
+    """Validate an Odds Intelligence administrator session for a registered local suite app.
+
+    This endpoint never accepts a password or creates a second identity. The
+    caller must authenticate as a configured suite service, and the supplied
+    opaque OOI administrator session must still be active in the central store.
+    """
+    expected_secret = os.getenv("SUITE_SSO_CLIENT_SECRET", "")
+    supplied_header = request.headers.get("authorization", "")
+    supplied_secret = (
+        supplied_header[7:].strip()
+        if supplied_header.lower().startswith("bearer ")
+        else ""
+    )
+    if len(expected_secret) < 64 or not supplied_secret or not hmac.compare_digest(
+        supplied_secret, expected_secret
+    ):
+        raise HTTPException(status_code=401, detail="Suite service authentication failed.")
+    try:
+        identity_session = store.get_session(payload.session_token)
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Central identity verification is temporarily unavailable.",
+        ) from None
+    if (
+        not identity_session
+        or identity_session.get("account_type") != "administrator"
+        or not identity_session.get("identity_id")
+        or not identity_session.get("session_id")
+    ):
+        raise HTTPException(status_code=401, detail="An active administrator session is required.")
+    return {
+        "ok": True,
+        "account_type": "administrator",
+        "identity_id": identity_session["identity_id"],
+        "session_id": identity_session["session_id"],
+        "expires_at": identity_session.get("expires_at"),
+    }

@@ -142,3 +142,16 @@ No production restart, Compose change, or deployment action is part of this desi
 
 The current identity milestone does not include billing, the full Admin Console workspace, the environment editor, public subscriber launch, or production migration. Subscriber/admin entry pages, account endpoints, encrypted email queueing, and default-deny feature entitlement enforcement are implemented on the feature branch. Remaining launch gates include proxy-topology verification, non-production end-to-end testing, queue/database recovery, key rotation, and rollback rehearsal.
 
+
+
+## 12. Shared administrator identity for suite applications
+
+Odds Intelligence is the single identity authority for applications in the Odds Intelligence suite. A suite application must not create a second administrator password, account database, MFA enrollment, or independent administrator identity.
+
+The internal `POST /internal/suite/admin-session` endpoint accepts an opaque administrator session token and a server-to-server bearer credential. It resolves the token through the existing `IdentityStore.get_session` path and returns only the central identity ID, session ID, account class, and expiry. It does not accept passwords, issue sessions, or authenticate subscribers. Revoked, expired, inactive, and subscriber sessions are rejected.
+
+Set `SUITE_SSO_CLIENT_SECRET` to the same randomly generated value in Odds Intelligence and each trusted suite application's server environment. The value must contain at least 64 characters, remain server-side, and never be committed or logged. The endpoint is available only when the existing `AUTH_MODE=identity` boundary is active. In `legacy_basic` mode, identity routes remain hidden; this endpoint does not silently bypass or replace the legacy authentication mode.
+
+For browser SSO using the existing host-only `__Host-ooi_admin` cookie, the suite application must be routed beneath the same HTTPS hostname as Odds Intelligence. The browser returns to the application after the existing `/admin/login` password-and-MFA flow. The suite application's backend sends the cookie's opaque session token to the internal verification endpoint over HTTPS on each protected request. Logout must revoke the central administrator session through the existing `/admin/auth/logout` endpoint. The suite application reuses the OOI `__Host-ooi_csrf` cookie/header for state-changing operations.
+
+Do not mount or share `accounts.sqlite3` between application containers. Do not copy passwords, password hashes, TOTP secrets, recovery codes, or session rows into suite applications. This integration preserves one central account/session authority and leaves each application responsible only for its own authorization surface.
