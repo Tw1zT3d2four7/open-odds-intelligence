@@ -1807,6 +1807,8 @@ def test_suite_admin_session_introspection_rejects_subscriber_session(tmp_path, 
     subscriber_id = harness.store.create_subscriber(
         "suite-subscriber@example.test", "a strong subscriber password 123"
     )
+    verification = harness.store.create_email_verification_challenge("suite-subscriber@example.test")
+    assert harness.store.consume_email_verification_challenge(verification)
     token, _ = harness.store.create_session(subscriber_id)
     response = harness.client.post(
         "/internal/suite/admin-session",
