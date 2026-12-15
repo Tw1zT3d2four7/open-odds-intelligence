@@ -54,6 +54,11 @@ def dependencies_for_route(
             raise ValueError("Stripe signature routes must use POST.")
         # The route handler performs cryptographic authentication on the exact raw body.
         return []
+    if access_class == "service_authenticated":
+        if normalized_method != "POST":
+            raise ValueError("Service-authenticated routes must use POST.")
+        # The handler validates its dedicated server-to-server bearer credential.
+        return []
     if access_class == "public_csrf":
         if not mutating:
             raise ValueError("Public CSRF routes must use state-changing methods.")
