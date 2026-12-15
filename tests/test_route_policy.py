@@ -55,7 +55,7 @@ def test_policy_inventory_covers_all_application_and_framework_http_routes():
         for method in (route.methods or set())
         if method not in {"HEAD", "OPTIONS"}
     }
-    assert len(actual) == 73
+    assert len(actual) == 74
     assert set(application_route_access_policy()) == actual
 
 
