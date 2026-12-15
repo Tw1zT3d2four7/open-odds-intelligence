@@ -125,6 +125,37 @@ def test_every_isolated_identity_router_route_has_an_explicit_access_policy():
     assert stale_policy_entries(routes, IDENTITY_ROUTE_ACCESS_POLICY) == []
 
 
+def test_suite_admin_session_route_passes_identity_middleware_and_uses_service_auth(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import config, main
+    from app.dependencies import get_identity_store
+    from app.identity import IdentityStore
+
+    secret = "suite-test-secret-" + "x" * 64
+    monkeypatch.setattr(config, "AUTH_MODE", "identity")
+    monkeypatch.setenv("SUITE_SSO_CLIENT_SECRET", secret)
+    store = IdentityStore(tmp_path / "accounts.sqlite3")
+    main.app.dependency_overrides[get_identity_store] = lambda: store
+    try:
+        client = TestClient(main.app)
+        path = "/internal/suite/admin-session"
+        assert classify_route("POST", path, IDENTITY_ROUTE_ACCESS_POLICY) == "service_authenticated"
+
+        missing_service_auth = client.post(path, json={"session_token": "invalid-session"})
+        assert missing_service_auth.status_code == 401
+
+        invalid_admin_session = client.post(
+            path,
+            json={"session_token": "invalid-session"},
+            headers={"Authorization": "Bearer " + secret},
+        )
+        assert invalid_admin_session.status_code == 401
+        assert invalid_admin_session.json()["detail"] == "An active administrator session is required."
+    finally:
+        main.app.dependency_overrides.pop(get_identity_store, None)
+
+
 def test_identity_route_policy_distinguishes_public_mutations_and_session_logout():
     assert classify_route("GET", "/auth/csrf", IDENTITY_ROUTE_ACCESS_POLICY) == "public_minimal"
     assert classify_route("GET", "/favicon.svg") == "public_minimal"
