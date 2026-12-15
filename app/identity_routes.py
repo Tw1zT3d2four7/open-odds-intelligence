@@ -20,7 +20,7 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from cryptography.fernet import Fernet
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import config
@@ -146,7 +146,35 @@ def subscriber_registration_page():
 
 
 @router.get("/admin/login", response_class=HTMLResponse)
-def administrator_login_page():
+def administrator_login_page(
+    request: Request,
+    store: IdentityStore = Depends(get_identity_store),
+):
+    """Reuse an existing central admin session instead of prompting again."""
+    token = request.cookies.get(ADMINISTRATOR_COOKIE, "")
+    if token:
+        try:
+            active = store.get_session(token)
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="Administrator authentication is temporarily unavailable.",
+            ) from None
+        if active and active.get("account_type") == "administrator":
+            destination = request.query_params.get("next", "/admin")
+            parsed = urlsplit(destination)
+            if (
+                not isinstance(destination, str)
+                or not destination.startswith("/")
+                or destination.startswith("//")
+                or "\\" in destination
+                or parsed.scheme
+                or parsed.netloc
+                or parsed.username is not None
+                or parsed.password is not None
+            ):
+                destination = "/admin"
+            return RedirectResponse(destination, status_code=303)
     return _render_auth_page()
 
 
