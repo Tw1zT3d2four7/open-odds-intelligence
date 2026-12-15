@@ -1,7 +1,7 @@
 services:
   odds-intelligence:
-    # Test image built from the dev-overhaul branch:
-    image: ghcr.io/tw1zt3d2four7/odds-intelligence:dev-overhaul
+    # Image published by CI from the active dev branch:
+    image: ghcr.io/tw1zt3d2four7/odds-intelligence:dev
     pull_policy: always
     container_name: odds-intelligence
     restart: unless-stopped
