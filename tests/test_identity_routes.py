@@ -1816,3 +1816,32 @@ def test_suite_admin_session_introspection_rejects_subscriber_session(tmp_path, 
         headers={"authorization": "Bearer " + "suite-service-secret-" + "x" * 64},
     )
     assert response.status_code == 401
+
+
+def test_existing_mfa_admin_session_is_reused_for_suite_login_return(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MFA_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
+    harness = IdentityRouteHarness(tmp_path, monkeypatch)
+    identity_id = harness.store.provision_administrator(
+        "suite-return-admin@example.test", "a strong suite return password 123"
+    )
+    uri = harness.store.start_administrator_mfa_enrollment(identity_id)
+    totp = pyotp.TOTP(pyotp.parse_uri(uri).secret)
+    harness.store.confirm_administrator_mfa_enrollment(identity_id, totp.now())
+    login_code = totp.at(int(time.time()) + 30)
+    login = harness.post("/admin/auth/login", {
+        "email": "suite-return-admin@example.test",
+        "password": "a strong suite return password 123",
+        "totp_code": login_code,
+    })
+    assert login.status_code == 200
+
+    returned = harness.client.get("/admin/login?next=/sports-edge/admin", follow_redirects=False)
+    assert returned.status_code == 303
+    assert returned.headers["location"] == "/sports-edge/admin"
+
+    rejected = harness.client.get(
+        "/admin/login?next=https://attacker.example/",
+        follow_redirects=False,
+    )
+    assert rejected.status_code == 303
+    assert rejected.headers["location"] == "/admin"
