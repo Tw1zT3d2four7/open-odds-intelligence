@@ -87,6 +87,7 @@ IDENTITY_ROUTE_ACCESS_POLICY: dict[tuple[str, str], str] = {
     ("POST", "/auth/login"): "public_csrf",
     ("POST", "/auth/logout"): "subscriber_only",
     ("POST", "/admin/auth/login"): "public_csrf",
+    ("POST", "/internal/suite/admin-session"): "service_authenticated",
     ("POST", "/admin/auth/logout"): "administrator_only",
     ("GET", "/admin/audit-events"): "administrator_only",
     ("GET", "/admin/sessions"): "administrator_only",
